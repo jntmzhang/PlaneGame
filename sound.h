@@ -8,14 +8,14 @@
 #include <string>
 #include <vector>
 
-enum class Music { Menu, Flight, Boss, Sector1, Sector2, Sector3, Sector4, Sector5, Silent };
+enum class Music { Menu, Flight, Boss, Sector1, Sector2, Sector3, Sector4, Sector5, Sector6, Sector7, Sector8, Silent };
 enum class Sound { Gun, Shotgun, Missile, Beam, Rail, Dash, Clear, Shield, Laser,
     Explode, Heavy, Hurt, Warning, Enemy, Pickup, Upgrade, Click, Tick, Go, Defeat, Swap, Count };
 
 class SoundManager {
     static constexpr int rate=32000, blockSize=512, effects=int(Sound::Count);
     using Clip=std::vector<short>;
-    std::array<Clip,8> songs;
+    std::array<Clip,int(Music::Silent)> songs;
     std::array<Clip,effects> clips;
     Music current=Music::Silent;
     size_t cursor=0;
@@ -72,7 +72,7 @@ public:
                b>=0 && b<=100 && s>=0 && s<=100) volume={m,b,s};
             fclose(f);
         }
-        const wchar_t* tracks[]={L"menu",L"flight",L"boss",L"sector1",L"sector2",L"sector3",L"sector4",L"sector5"};
+        const wchar_t* tracks[]={L"menu",L"flight",L"boss",L"sector1",L"sector2",L"sector3",L"sector4",L"sector5",L"sector6",L"sector7",L"sector8"};
         const wchar_t* sounds[]={L"gun",L"shotgun",L"missile",L"beam",L"rail",L"dash",
             L"clear",L"shield",L"laser",L"explode",L"heavy",L"hurt",L"warning",L"enemy",
             L"pickup",L"upgrade",L"click",L"tick",L"go",L"defeat",L"swap"};

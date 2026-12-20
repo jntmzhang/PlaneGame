@@ -1,6 +1,7 @@
 #pragma once
 #include "aircraft.h"
 #include "tech.h"
+#include "physics.h"
 #include "skills.h"
 #include "weapon.h"
 #include "upgrades.h"
@@ -14,6 +15,7 @@ class Player {
     static constexpr int PROTECTION_MS = 1500;
     static constexpr int SCORE_PER_SPEED = 2000;
     int x = WIDTH/2, y = HEIGHT-98;
+    physics::Vec remainder{};
     int lives = craft->lives, protectionMs = 0;
     int shots = 1, damage = 1, rate = 1;
     tech::Levels bonus{};
@@ -54,6 +56,7 @@ public:
     }
     void reset() {
         stats=craft->tuning();
+        remainder={};
         x = WIDTH/2;
         y = HEIGHT-98;
         perks = {};
@@ -85,7 +88,7 @@ public:
         x = MulDiv(x,w,WIDTH);
         y = MulDiv(y,h,HEIGHT);
     }
-    void regroup(){ x=WIDTH/2; y=HEIGHT-98; }
+    void regroup(){ remainder={}; x=WIDTH/2; y=HEIGHT-98; }
     void prepareBoss() { y = std::max(y,210); }
     void moveDemo(int direction) {
         x = std::clamp(x + 6*direction,20,WIDTH-20);
@@ -99,15 +102,15 @@ public:
     int beamDamage(int cx,int cy,int halfW,int halfH) const {
         return laser.damageAt(x,y,cx,cy,halfW,halfH,stats.laserBonus+2*perks.level(Perk::Beam));
     }
-    void update(int ms,int score) {
+    void update(int ms,int score,physics::Motion motion={}) {
         perks.update(ms);
         for (Skill* skill : skills()) skill->update(ms);
         protectionMs = std::max(0,protectionMs-ms);
-        int step = speed(score);
-        if (key(VK_LEFT) || key('A')) x -= step;
-        if (key(VK_RIGHT) || key('D')) x += step;
-        if (key(VK_UP) || key('W')) y -= step;
-        if (key(VK_DOWN) || key('S')) y += step;
+        double step=speed(score)*motion.control;
+        int horizontal=(key(VK_RIGHT) || key('D'))-(key(VK_LEFT) || key('A'));
+        int vertical=(key(VK_DOWN) || key('S'))-(key(VK_UP) || key('W'));
+        x+=physics::pixels(horizontal*step+motion.drift.x,remainder.x);
+        y+=physics::pixels(vertical*step+motion.drift.y,remainder.y);
         x = std::clamp(x,20,WIDTH-20);
         y = std::clamp(y,55,HEIGHT-95);
     }

@@ -2,10 +2,14 @@
 #include "progress.h"
 #include "enemy.h"
 #include <memory>
+#include "physics.h"
 
 // 每关单独拥有的运行状态。地图动画与掉落随机数相互独立。
 struct SectorState {
     int ms=0;
+    physics::Vec velocity{};
+    int thaw=0;
+    int wave=-1, impacts=0;
     struct Rock { double x,y; };
     std::vector<Rock> rocks;
 };
@@ -17,6 +21,7 @@ public:
         :name(n),story(s),hint(h),goal(g),rank(r),prize(p),formation(f){}
     virtual ~Stage()=default;
     virtual Kind spawn(int serial) const=0;
+    virtual physics::Motion motion(SectorState&,int,physics::Vec) const {return {};}
     virtual bool update(SectorState&,int,int,int) const {return false;}
     virtual bool jammed(int) const {return false;}
     virtual void draw(HDC,const SectorState&) const {}
@@ -72,7 +77,7 @@ public:
 };
 class CitadelStage final: public Stage {
 public:
-    CitadelStage():Stage(L"深空要塞",L"摧毁核心母舰，恢复地球与外环殖民地的联系。",L"避开红色预警带 · 最终首领有三个阶段",30,5,160,5){}
+    CitadelStage():Stage(L"深空要塞",L"摧毁核心母舰，恢复地球与外环殖民地的联系。",L"避开红色预警带 · 要塞首领有三个阶段",30,5,160,5){}
     Kind spawn(int n) const override {return n%5==0?Kind::Elite:n%3==0?Kind::Sniper:Kind::Tracker;}
     int lane(int t) const {return (1+2*((t/5000*3+2)%7))*WIDTH/14;}
     bool update(SectorState& s,int,int x,int) const override {
@@ -86,10 +91,13 @@ public:
     }
 };
 
+#include "frontier.h"
+
 class StageManager {
-    std::array<std::unique_ptr<Stage>,5> maps{std::make_unique<OrbitStage>(),
+    std::array<std::unique_ptr<Stage>,STAGE_COUNT> maps{std::make_unique<OrbitStage>(),
         std::make_unique<BeltStage>(),std::make_unique<StormStage>(),
-        std::make_unique<ArmadaStage>(),std::make_unique<CitadelStage>()};
+        std::make_unique<ArmadaStage>(),std::make_unique<CitadelStage>(),
+        std::make_unique<GravityStage>(),std::make_unique<FrostStage>(),std::make_unique<MeteorStage>()};
     int index=-1;
     SectorState state;
 public:
@@ -106,10 +114,13 @@ public:
         index=selection=i;reset();return true;
     }
     bool next(const ProfileData& p){return active() && stars && start(index+1,p);}
-    bool update(int ms,int x,int y){
-        if(!active())return false;
+    physics::Motion advance(int ms,int x,int y){
+        if(!active())return {};
         state.ms+=ms;
-        return current().update(state,ms,x,y);
+        return current().motion(state,ms,{double(x),double(y)});
+    }
+    bool collide(int ms,int x,int y){
+        return active() && current().update(state,ms,x,y);
     }
     bool jammed() const {return active() && current().jammed(state.ms);}
     void draw(HDC dc) const {if(active())current().draw(dc,state);}

@@ -119,7 +119,7 @@ inline bool load(const std::wstring& dir=folder()) {
     ok &= icons.load(dir+L"icons.png",9);
     ok &= bolts.load(dir+L"bolts.png",7);
     ok &= beams.load(dir+L"beams.png",2);
-    ok &= sectors.load(dir+L"sectors.png",5);
+    ok &= sectors.load(dir+L"sectors.png",8);
     ok &= orbit.load(dir+L"orbit.png");
     Gdiplus::GdiplusShutdown(token); // 此时只保留 GDI 位图
     return ok;

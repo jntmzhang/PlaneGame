@@ -57,8 +57,9 @@ struct Loadout {
 }
 
 // 商店商品编号 0～5 对应战机，之后为所有机型通用的永久强化。
+inline constexpr int STAGE_COUNT=8;
 struct ProfileData {
-    std::array<int,5> stars{};
+    std::array<int,STAGE_COUNT> stars{};
     tech::Levels research{};
     escort::Loadout fleet;
     int gold=200, mode=1, last=0;
@@ -75,7 +76,7 @@ struct ProfileData {
     }
     bool valid() const {
         if(!fleet.valid() || gold<0 || mode<0 || mode>=4 || last<0 || last>=MODEL_COUNT || !rank[0] || !rank[last]) return false;
-        for(int i=0;i<5;i++) if(stars[i]<0 || stars[i]>3 || (i && stars[i] && !stars[i-1]))return false;
+        for(int i=0;i<STAGE_COUNT;i++) if(stars[i]<0 || stars[i]>3 || (i && stars[i] && !stars[i-1]))return false;
         for(int lv:research) if(lv<0 || lv>10) return false;
         for(int lv:rank) if(lv<0 || lv>MAX_RANK) return false;
         for(size_t i=0;i<boost.size();++i)
@@ -108,10 +109,12 @@ public:
         in>>magic>>next.gold>>next.mode>>next.last;
         for(int& x:next.rank) in>>x;
         for(int& x:next.boost) in>>x;
-        if(magic=="PlaneGame4" || magic=="PlaneGame3" || magic=="PlaneGame2") for(int& x:next.stars) in>>x;
+        if(magic=="PlaneGame5") for(int& x:next.stars) in>>x;
+        else if(magic=="PlaneGame4" || magic=="PlaneGame3" || magic=="PlaneGame2")
+            for(int i=0;i<5;++i) in>>next.stars[i]; // 旧档恰有五关，后面紧跟科技等级
         else if(magic!="PlaneGame1")bad=true;
-        if(magic=="PlaneGame4" || magic=="PlaneGame3") for(int& x:next.research) in>>x;
-        if(magic=="PlaneGame4"){
+        if(magic=="PlaneGame5" || magic=="PlaneGame4" || magic=="PlaneGame3") for(int& x:next.research) in>>x;
+        if(magic=="PlaneGame5" || magic=="PlaneGame4"){
             for(int& x:next.fleet.levels) in>>x;
             for(int& x:next.fleet.slots) in>>x;
         }
@@ -127,7 +130,7 @@ public:
         FILE* f=_wfopen(temp.c_str(),L"wb");
         failed=true;
         if(!f) return false;
-        fprintf(f,"PlaneGame4 %d %d %d\n",data.gold,data.mode,data.last);
+        fprintf(f,"PlaneGame5 %d %d %d\n",data.gold,data.mode,data.last);
         for(int x:data.rank) fprintf(f,"%d ",x);
         for(int x:data.boost) fprintf(f,"%d ",x);
         for(int x:data.stars) fprintf(f,"%d ",x);

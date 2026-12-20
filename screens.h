@@ -35,25 +35,28 @@ void drawMap(HDC dc){
     auto& a=stages.at(k);
     auto& stars=career.get().stars;
     bool open=!k || stars[k-1];
-    centerText(dc,-289,30,white,L"远征航线");
-    centerText(dc,-237,16,muted,L"沿求救信号追击敌舰，夺回深空要塞");
-    for(int i=0;i<5;i++){
-        int x=(i-2)*133;
+    int total=0;
+    for(int n:stars)total+=n;
+    centerText(dc,-294,28,white,L"远征航线",-235);
+    centerText(dc,-283,16,amber,L"航线星级    "+std::to_wstring(total)+L" / 24",228);
+    for(int i=0;i<STAGE_COUNT;i++){
+        int x=(i%4)*164-246,y=-238+(i/4)*145;
         bool unlocked=!i || stars[i-1];
         COLORREF ink=i==k?cyan:unlocked?white:muted;
-        box(dc,cx+x-61,cy-184,122,183,i==k?cyan:RGB(39,65,93));
-        box(dc,cx+x-59,cy-182,118,179,RGB(8,21,42));
-        art::sectors.draw(dc,cx+x-57,cy-180,114,103,i,unlocked?255:145);
-        centerText(dc,-174,15,white,L"0"+std::to_wstring(i+1),x-36);
-        centerText(dc,-68,17,ink,stages.at(i).name,x);
-        centerText(dc,-36,16,stars[i]?amber:muted,unlocked?starLine(stars[i]):L"未解锁",x);
+        box(dc,cx+x-76,cy+y,152,135,i==k?cyan:RGB(39,65,93));
+        box(dc,cx+x-74,cy+y+2,148,131,RGB(8,21,42));
+        art::sectors.draw(dc,cx+x-72,cy+y+4,144,74,i,unlocked?255:130);
+        box(dc,cx+x-72,cy+y+4,32,23,i==k?cyan:RGB(15,33,59));
+        centerText(dc,y+6,15,i==k?RGB(4,25,48):white,L"0"+std::to_wstring(i+1),x-56);
+        centerText(dc,y+81,17,ink,stages.at(i).name,x);
+        centerText(dc,y+106,15,stars[i]?amber:muted,unlocked?starLine(stars[i]):L"未解锁",x);
     }
-    centerText(dc,24,19,white,a.story);
-    centerText(dc,67,17,cyan,a.hint);
-    centerText(dc,109,16,amber,L"击落 "+std::to_wstring(a.goal)+L" 架后挑战首领     通关基础奖励 "+std::to_wstring(a.prize)+L" 金币");
-    centerText(dc,156,15,muted,L"通关、零漏敌、零损命各一星    /    后两星每颗额外 10 金币");
-    centerText(dc,202,18,open?cyan:amber,open?L"Enter 选择战机":L"先通关上一张地图");
-    centerText(dc,254,15,white,L"← → 或 1 – 5 选择地图      Esc 主菜单");
+    centerText(dc,65,17,white,a.story);
+    centerText(dc,101,17,cyan,a.hint);
+    centerText(dc,144,16,amber,L"击落 "+std::to_wstring(a.goal)+L" 架后挑战首领     通关基础奖励 "+std::to_wstring(a.prize)+L" 金币");
+    centerText(dc,180,15,muted,L"通关、零漏敌、零损命各一星    /    后两星每颗额外 10 金币");
+    centerText(dc,225,18,open?cyan:amber,open?L"Enter 选择战机":L"先通关上一张地图");
+    centerText(dc,270,15,white,L"方向键 或 1 – 8 选择地图      Esc 主菜单");
 }
 void drawClear(HDC dc){
     panel(dc,550,450,cyan);
@@ -62,7 +65,7 @@ void drawClear(HDC dc){
     centerText(dc,-100,44,amber,starLine(std::min(stages.stars,1+stages.animation/240)));
     centerText(dc,-23,17,white,L"得分 "+std::to_wstring(score)+L"     漏敌 "+std::to_wstring(escaped)+L"     损命 "+std::to_wstring(stages.losses));
     centerText(dc,21,18,amber,L"本关金币 +"+std::to_wstring(earnings.total)+L"    含通关奖励 "+std::to_wstring(stages.award));
-    centerText(dc,67,16,muted,career.error()?L"保存失败，本次进度仅在当前游戏有效":stages.finalMap()?L"核心母舰已摧毁，外环通信恢复。":L"连战保留生命、武器和强化，重玩则重新起步");
+    centerText(dc,67,16,muted,career.error()?L"保存失败，本次进度仅在当前游戏有效":stages.finalMap()?L"外环旗舰已摧毁，远征航道恢复通行。":L"连战保留生命、武器和强化，重玩则重新起步");
     centerText(dc,120,19,cyan,stages.finalMap()?L"Enter 返回地图":L"Enter 选择强化并前往下一关");
     centerText(dc,172,15,white,L"R 重玩本关     Esc 返回地图");
 }
@@ -243,7 +246,7 @@ void drawMenu(HDC dc) {
             fighter(dc,cx+150,cy-40,6,cyan);
         int left=cx-302;
         for(int i=0;i<3;i++) box(dc,left+12*i,cy-247,7,14,i==2 ? amber : cyan);
-        centerText(dc,-251,15,cyan,L"O R B I T A L    /    V 3.0",-169);
+        centerText(dc,-251,15,cyan,L"O R B I T A L    /    V 3.1",-169);
         centerText(dc,-211,60,RGB(18,92,146),L"飞机大战",-184);
         centerText(dc,-216,60,white,L"飞机大战",-184);
         centerText(dc,-126,16,amber,L"最高 "+std::to_wstring(bestScore)+L"    金币 "+std::to_wstring(career.get().gold),-183);

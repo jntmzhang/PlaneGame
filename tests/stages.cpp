@@ -17,7 +17,7 @@ int main(){
     onKey(VK_DOWN);onKey(VK_RETURN);assert(scene==Scene::Map);
     onKey('2');onKey(VK_RETURN);assert(scene==Scene::Map && !stages.active());
     onKey('1');onKey(VK_RETURN);onKey(VK_RETURN);
-    for(int i=0;i<5;i++){
+    for(int i=0;i<STAGE_COUNT;i++){
         assert(scene==Scene::Countdown && stages.number()==i+1 && kills==0);
         assert(sceneMusic()==Music(int(Music::Sector1)+i));
         update(3000);
@@ -38,7 +38,7 @@ int main(){
         assert(career.get().stars[i]==stages.stars && !career.error());
         assert(!bestScore && ranking.empty());
         onKey(VK_RETURN);
-        if(i<4){
+        if(i+1<STAGE_COUNT){
             assert(scene==Scene::Upgrade);
             auto perk=offers[0];int lv=player.upgrades().level(perk);
             onKey('1');assert(player.upgrades().level(perk)==lv+1 && items.size()==1 && player.posX()==WIDTH/2);
@@ -51,5 +51,5 @@ int main(){
     assert(!stages.active() && scene==Scene::Playing && sceneMusic()==Music::Flight);
     bestScore=999999; kills=29;defeatEnemy(0);assert(scene==Scene::Warning && boss->rank()==1);
     assert(DeleteFileW(file));
-    puts("V2.8 five sectors, migration and endless passed");
+    puts("V3.1 eight sectors, migration and endless passed");
 }

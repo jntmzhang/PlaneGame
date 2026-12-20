@@ -381,9 +381,10 @@ void onKey(int keyCode) {
     if(scene==Scene::Map){
         int& i=stages.selection;
         if(keyCode==VK_ESCAPE){scene=Scene::Menu;stages.endless();return;}
-        if(keyCode==VK_LEFT || keyCode=='A')i=(i+4)%5;
-        if(keyCode==VK_RIGHT || keyCode=='D')i=(i+1)%5;
-        if(keyCode>='1' && keyCode<='5')i=keyCode-'1';
+        if(keyCode==VK_LEFT || keyCode=='A')i=(i+STAGE_COUNT-1)%STAGE_COUNT;
+        if(keyCode==VK_RIGHT || keyCode=='D')i=(i+1)%STAGE_COUNT;
+        if(keyCode==VK_UP || keyCode==VK_DOWN || keyCode=='W' || keyCode=='S')i=(i+4)%STAGE_COUNT;
+        if(keyCode>='1' && keyCode<'1'+STAGE_COUNT)i=keyCode-'1';
         if(keyCode==VK_RETURN && stages.start(i,career.get())) enterHangar();
         audio.play(Sound::Click);return;
     }
@@ -740,8 +741,9 @@ void update(DWORD elapsed) {
     }
     alertMs=std::max(0,alertMs-ms);
     survivalMs += elapsed;
-    player.update(ms,score);
-    if(stages.update(ms,player.posX(),player.posY()))hitPlayer();
+    auto motion=stages.advance(ms,player.posX(),player.posY());
+    player.update(ms,score,motion);
+    if(stages.collide(ms,player.posX(),player.posY()))hitPlayer();
     if(scene==Scene::Result)return;
 
     // 拾取在射击之前，本帧捡到的升级可立即用于下一轮齐射。
@@ -849,7 +851,7 @@ void draw(HDC dc) {
     label(dc, 14, 10, L"得分 " + std::to_wstring(score));
     label(dc, 138, 10, std::wstring(mode().name)+L"  金币 +"+std::to_wstring(earnings.total));
     label(dc, 270, 10, stages.active()?L"关"+std::to_wstring(stages.number())+L" "+std::to_wstring(kills)+L"/"+std::to_wstring(stages.current().goal):L"击落 " + std::to_wstring(kills));
-    label(dc, WIDTH-365, 10, L"移速 " + std::to_wstring(player.speed(score)));
+    label(dc, WIDTH-365, 10, L"基础速 " + std::to_wstring(player.speed(score)));
     label(dc, WIDTH-292, 10, L"齐射 " + std::to_wstring(player.shotCount()));
     label(dc, WIDTH-219, 10, L"伤害 " + std::to_wstring(player.bulletPower()));
     label(dc, WIDTH-146, 10, L"攻速 " + std::to_wstring(player.fireRate()));
@@ -891,7 +893,7 @@ void gameTick(DWORD ms){
 
 int main() {
     if(!art::load())
-        MessageBoxW(nullptr,L"图片缺失或格式不正确。请检查游戏目录中的 assets 文件夹。部分图形将使用简化外观。",L"飞机大战 V3.0",MB_OK|MB_ICONWARNING);
+        MessageBoxW(nullptr,L"图片缺失或格式不正确。请检查游戏目录中的 assets 文件夹。部分图形将使用简化外观。",L"飞机大战 V3.1",MB_OK|MB_ICONWARNING);
     loadRecord();
     tech::load(art::folder()+L"tech.cfg");
     career.load(recordPath.substr(0,recordPath.find_last_of(L"\\")+1)+L"progress.txt");
