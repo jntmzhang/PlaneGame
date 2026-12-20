@@ -1,0 +1,152 @@
+#pragma once
+#include "aircraft.h"
+#include "skills.h"
+#include "weapon.h"
+#include "upgrades.h"
+#include <cstdlib>
+#include <array>
+
+// 玩家拥有自己的四个技能。只把已经发射的子弹交给场景管理。
+class Player {
+    std::unique_ptr<Aircraft> craft=makeAircraft(Model::Sky);
+    Tuning stats=craft->tuning();
+    static constexpr int PROTECTION_MS = 1500;
+    static constexpr int SCORE_PER_SPEED = 2000;
+    int x = WIDTH/2, y = HEIGHT-98;
+    int lives = craft->lives, protectionMs = 0;
+    int shots = 1, damage = 1, rate = 1;
+    Arsenal arsenal;
+    FireContext loadout() const {
+        return {x,y,shots,bulletPower(),rate,20*perks.level(Perk::Critical),
+                perks.level(Perk::Pierce)>0,perks.level(Perk::Wing)>0,stats.railMultiplier,stats.rayBonus};
+    }
+    Upgrades perks;
+    DashSkill dash;
+    ClearSkill clearScreen;
+    ShieldSkill shield;
+    LaserSkill laser;
+
+    std::array<Skill*,4> skills() { return {&dash,&clearScreen,&shield,&laser}; }
+public:
+    static constexpr int MAX_LIVES = 5, MAX_SHOTS = 5, MAX_DAMAGE = 5, MAX_RATE = 6;
+    int posX() const { return x; }
+    int posY() const { return y; }
+    int lifeCount() const { return lives; }
+    int shotCount() const { return shots; }
+    int shotDamage() const { return damage; }  // 只用于基础道具的上限判定
+    int bulletPower() const { return damage + perks.level(Perk::Power); }
+    const Upgrades& upgrades() const { return perks; }
+    bool learn(Perk p) { return perks.learn(p); }
+    void onKill() { if (perks.healOnKill()) addLife(); }
+    int fireRate() const { return rate; }
+    int speed(int score) const { return craft->speed + std::min(3,score/SCORE_PER_SPEED); }
+    std::array<const Skill*,4> skillBar() const { return {&dash,&clearScreen,&shield,&laser}; }
+
+    const Aircraft& aircraft() const { return *craft; }
+    int capacity() const { return stats.defense; }
+    void deploy(Model model) {
+        craft=makeAircraft(model);
+        reset();
+    }
+    void reset() {
+        stats=craft->tuning();
+        x = WIDTH/2;
+        y = HEIGHT-98;
+        perks = {};
+        lives = craft->lives;
+        if(stats.wings) perks.learn(Perk::Wing);
+        shots = damage = rate = 1;
+        protectionMs = 0;
+        arsenal.reset();
+        arsenal.select(craft->weaponKey);
+        for (Skill* skill : skills()) {
+            skill->configure(stats.cooldownPercent,
+                skill==&dash ? stats.dashDiscount : 0,skill==&shield ? stats.shieldExtra : 0);
+            skill->reset();
+        }
+    }
+    void resize(int w,int h) {
+        x = MulDiv(x,w,WIDTH);
+        y = MulDiv(y,h,HEIGHT);
+    }
+    void prepareBoss() { y = std::max(y,210); }
+    void moveDemo(int direction) {
+        x = std::clamp(x + 6*direction,20,WIDTH-20);
+        y = HEIGHT-90;
+    }
+    bool cast(int code, Volley& incoming) {
+        for (Skill* skill : skills())
+            if (skill->hotkey == code) return skill->tryCast({x,y,incoming});
+        return false;
+    }
+    int beamDamage(int cx,int cy,int halfW,int halfH) const {
+        return laser.damageAt(x,y,cx,cy,halfW,halfH,stats.laserBonus+2*perks.level(Perk::Beam));
+    }
+    void update(int ms,int score) {
+        perks.update(ms);
+        for (Skill* skill : skills()) skill->update(ms);
+        protectionMs = std::max(0,protectionMs-ms);
+        int step = speed(score);
+        if (key(VK_LEFT) || key('A')) x -= step;
+        if (key(VK_RIGHT) || key('D')) x += step;
+        if (key(VK_UP) || key('W')) y -= step;
+        if (key(VK_DOWN) || key('S')) y += step;
+        x = std::clamp(x,20,WIDTH-20);
+        y = std::clamp(y,55,HEIGHT-95);
+    }
+    int wingX(int side) const { return std::clamp(x+side*53,12,WIDTH-12); }
+    bool selectWeapon(int code) { return arsenal.select(code); }
+    const Arsenal& weapons() const { return arsenal; }
+    void fire(std::vector<Bullet>& out) { arsenal.fire(loadout(),out); }
+    void drawWeapon(HDC dc) const {
+        arsenal.list()[arsenal.selected()]->draw(dc,loadout());
+    }
+
+    // 只有真正失去一条命才返回 true。
+    bool takeHit() {
+        if (lives == 0 || protectionMs > 0 || dash.active() || shield.active()) return false;
+        if (perks.blockHit()) {
+            protectionMs = PROTECTION_MS;
+            return false;
+        }
+        lives--;
+        if (lives > 0) protectionMs = PROTECTION_MS;
+        return true;
+    }
+    // 防线失守直接损失生命，闪避、个人护盾和受击保护不能抵消。
+    void breach() {
+        if(lives>0) --lives;
+        protectionMs=std::max(protectionMs,PROTECTION_MS);
+    }
+    void addLife() { lives = std::min(MAX_LIVES,lives+1); }
+    void addShot() { shots = std::min(MAX_SHOTS,shots+1); }
+    void addDamage() { damage = std::min(MAX_DAMAGE,damage+1); }
+    void addRate() { rate = std::min(MAX_RATE,rate+1); }
+    void grantShield() { protectionMs = 8000; }
+
+    void drawSkills(HDC dc) const {
+        for (const Skill* skill : skillBar())
+            if (skill->active()) skill->draw(dc,x,y);
+    }
+    void draw(HDC dc) const {
+        if (protectionMs > 0 && (protectionMs/100)%2 == 0) {
+            box(dc,x-20,y-16,3,32,RGB(255,255,255));
+            box(dc,x+17,y-16,3,32,RGB(255,255,255));
+        }
+        if (perks.level(Perk::Wing)) {
+            for (int side : {-1,1}) {
+                int wx = wingX(side);
+                if(art::falcon.draw(dc,wx-13,y-5,26,26)){
+                    art::engine.draw(dc,wx-4,y+16,8,8);
+                    continue;
+                }
+                box(dc,wx-11,y+10,22,4,RGB(96,167,253));
+                box(dc,wx-4,y+1,8,18,RGB(90,229,246));
+                box(dc,wx-2,y+17,4,5,RGB(255,189,85));
+            }
+        }
+        if (perks.barrierReady())
+            for (int side : {-1,1}) box(dc,x+side*21-2,y-14,4,26,RGB(144,255,162));
+        fighter(dc,x,y,2,arsenal.list()[arsenal.selected()]->color,int(craft->model));
+    }
+};

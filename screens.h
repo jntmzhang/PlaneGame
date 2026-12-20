@@ -1,0 +1,309 @@
+#pragma once
+// 界面绘制集中在这里。所有位置以屏幕中心为基准，切换全屏后仍居中。
+const COLORREF cyan = RGB(84,224,249), white = RGB(236,246,255);
+const COLORREF muted = RGB(150,180,212), amber = RGB(255,189,85);
+
+void centerText(HDC dc, int y, int size, COLORREF color, const std::wstring& text, int offsetX = 0) {
+    HFONT font = CreateFontW(-size, 0, 0, 0, size >= 20 ? FW_BOLD : FW_NORMAL,
+        0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, L"Microsoft YaHei UI");
+    HGDIOBJ old = SelectObject(dc, font);
+    UINT align = SetTextAlign(dc, TA_CENTER);
+    COLORREF oldColor = SetTextColor(dc, color);
+    label(dc, WIDTH/2 + offsetX, HEIGHT/2 + y, text);
+    SetTextColor(dc, oldColor);
+    SetTextAlign(dc, align);
+    SelectObject(dc, old);
+    DeleteObject(font);
+}
+
+void panel(HDC dc, int width, int height, COLORREF accent) {
+    int x = (WIDTH-width)/2, y = (HEIGHT-height)/2;
+    box(dc, x, y, width, height, RGB(16,32,57));
+    box(dc, x, y, width, 3, accent);
+    box(dc, x, y+height-2, width, 2, RGB(44,73,105));
+}
+
+void menuRow(HDC dc, int i, int y, const std::wstring& title) {
+    bool active = selected == i;
+    box(dc, WIDTH/2-146, HEIGHT/2+y, 292, 43, active ? cyan : RGB(25,45,73));
+    centerText(dc, y+7, 20, active ? RGB(7,26,47) : white, title);
+}
+
+void drawHangar(HDC dc){
+    const Aircraft& a=*preview;
+    int cx=WIDTH/2,cy=HEIGHT/2,index=int(a.model);
+    const COLORREF accents[]={cyan,RGB(69,248,197),amber,RGB(255,105,128),RGB(179,242,86),RGB(206,150,255)};
+    COLORREF color=accents[index];
+    centerText(dc,-285,31,white,L"出击机库");
+    centerText(dc,-239,15,muted,L"选择战机    /    全部机型已解锁    /    出击后可自由切换武器");
+    box(dc,cx-319,cy-195,638,246,RGB(10,25,49));
+    box(dc,cx-319,cy-195,638,3,color);
+    for(int i=0;i<9;i++){
+        box(dc,cx-295+25*i,cy-171,1,200,RGB(21,47,72));
+        box(dc,cx-295,cy-171+25*i,201,1,RGB(21,47,72));
+    }
+    int lift=int(4*sin(skyMs/420.));
+    fighter(dc,cx-195,cy-76+lift,8,color,index);
+    centerText(dc,-176,32,white,a.name,17);
+    centerText(dc,-162,17,color,a.role,125);
+    centerText(dc,-115,17,white,L"生命  "+std::to_wstring(a.lives)+L"      移速  "+
+        std::to_wstring(a.speed)+L"      防线  "+std::to_wstring(a.tuning().defense),108);
+    auto weapon=player.weapons().list()[a.weaponKey-'1'];
+    centerText(dc,-79,17,weapon->color,L"初始武器     "+std::wstring(weapon->name),108);
+    centerText(dc,-33,18,color,L"被动   /   "+std::wstring(a.ability),108);
+    centerText(dc,1,16,white,a.description,108);
+    for(int i=0;i<MODEL_COUNT;i++){
+        int x=cx-270+i*108;
+        static const auto models=[](){
+            std::array<std::unique_ptr<Aircraft>,MODEL_COUNT> list;
+            for(int j=0;j<MODEL_COUNT;j++) list[j]=makeAircraft(Model(j));
+            return list;
+        }();
+        const auto& model=models[i];
+        bool active=i==index;
+        box(dc,x-48,cy+72,96,114,active ? color : RGB(36,58,84));
+        box(dc,x-46,cy+74,92,110,active ? RGB(23,52,76) : RGB(11,27,48));
+        if(!art::fleet.draw(dc,x-36,cy+79,72,72,i)) fighter(dc,x,cy+114,2,accents[i],i);
+        centerText(dc,153,15,active ? color : white,std::to_wstring(i+1)+L" "+model->name,x-cx);
+    }
+    centerText(dc,207,16,amber,L"漏 1 架消耗 1 格防线，耗尽扣 1 命并补满。击败 Boss 修复防线。");
+    centerText(dc,256,17,white,L"← → 或 1 – 6 选择       Enter 出击       Esc 返回");
+}
+
+void drawMenu(HDC dc) {
+    if (scene == Scene::Menu) {
+        int cx = WIDTH/2, cy = HEIGHT/2;
+        int lift=int(8*sin(skyMs/520.0));
+        if(!art::launch.draw(dc,cx-68,cy-241+lift,430,430))
+            fighter(dc,cx+150,cy-40,6,cyan);
+        int left=cx-302;
+        for(int i=0;i<3;i++) box(dc,left+12*i,cy-247,7,14,i==2 ? amber : cyan);
+        centerText(dc,-251,15,cyan,L"O R B I T A L    /    V 2.6",-169);
+        centerText(dc,-211,60,RGB(18,92,146),L"飞机大战",-184);
+        centerText(dc,-216,60,white,L"飞机大战",-184);
+        centerText(dc,-126,17,amber,L"历史最高分     "+std::to_wstring(bestScore),-237);
+        const wchar_t* options[]={L"出击机库",L"排行榜",L"设置",L"退出游戏"};
+        for(int i=0;i<4;i++) {
+            bool focus=selected==i;
+            int y=-64+55*i;
+            COLORREF ink=focus ? RGB(5,25,52) : white;
+            box(dc,left,cy+y,235,45,focus ? cyan : RGB(15,34,62));
+            box(dc,left,cy+y,3,45,focus ? white : RGB(43,97,141));
+            centerText(dc,y+11,15,focus ? ink : muted,L"0"+std::to_wstring(i+1),-276);
+            centerText(dc,y+7,20,ink,options[i],-187);
+            if(focus) centerText(dc,y+6,21,ink,L"›",-91);
+        }
+        box(dc,0,cy+201,WIDTH,HEIGHT-cy-201,RGB(5,15,33));
+        box(dc,left,cy+201,604,1,RGB(59,114,152));
+        centerText(dc,219,16,white,L"↑ ↓ 选择     Enter 确认     H 敌机演示    B 首领演示    M 静音    F11 全屏");
+        centerText(dc,257,14,cyan,L"1 - 5  切换武器      Tab  轮换      Shift  闪避      Q  清屏      E  护盾      空格  激光");
+    } else if (scene == Scene::Settings) {
+        panel(dc,490,516,cyan);
+        centerText(dc,-234,28,white,L"声音与显示");
+        const wchar_t* names[]={L"总音量",L"背景音乐",L"战斗音效"};
+        for(int i=0;i<3;i++){
+            int y=-175+53*i, x=WIDTH/2, top=HEIGHT/2+y;
+            bool active=selected==i;
+            COLORREF ink=active ? cyan : muted;
+            box(dc,x-213,top,426,43,active ? RGB(18,65,87) : RGB(23,44,72));
+            if(active) box(dc,x-213,top,3,43,cyan);
+            centerText(dc,y+10,17,ink,names[i],-152);
+            for(int k=0;k<20;k++) box(dc,x-92+k*11,top+15,8,13,
+                5*k<audio.level(i) ? ink : RGB(52,79,108));
+            centerText(dc,y+10,17,white,std::to_wstring(audio.level(i))+L"%",167);
+        }
+        menuRow(dc,3,0,scrollStars ? L"滚动星空    开" : L"滚动星空    关");
+        menuRow(dc,4,51,showEffects ? L"爆炸与闪白    开" : L"爆炸与闪白    关");
+        menuRow(dc,5,102,settingsFromPause ? L"返回暂停界面" : L"返回主菜单");
+        centerText(dc,169,16,amber,audio.status());
+        centerText(dc,207,15,muted,L"↑ ↓ 选择    ← → 调音量    Enter 切换    Esc 返回");
+    } else {
+        panel(dc,390,510,cyan);
+        centerText(dc,-226,28,white,L"本机排行榜");
+        centerText(dc,-173,16,muted,L"已完成对局  /  前十名");
+        if (ranking.empty()) centerText(dc,-12,18,white,L"完成第一局后，成绩会显示在这里");
+        for (int i=0; i<int(ranking.size()); i++) {
+            int y = HEIGHT/2 - 121 + i*30;
+            SetTextColor(dc, i<3 ? amber : white);
+            label(dc,WIDTH/2-109,y,L"# " + std::to_wstring(i+1));
+            SetTextAlign(dc,TA_RIGHT);
+            label(dc,WIDTH/2+109,y,std::to_wstring(ranking[i]) + L" 分");
+            SetTextAlign(dc,TA_LEFT);
+        }
+        centerText(dc,200,16,cyan,L"Esc 返回主菜单");
+    }
+}
+
+// 每个十六进制数代表一行九像素的小图标，从左到右读每一位。
+void perkIcon(HDC dc, Perk p, int cx, int cy, COLORREF color) {
+    static const int icons[PERK_COUNT][9] = {
+        {0x010,0x038,0x07c,0x010,0x1d7,0x010,0x1d7,0x010,0x010},
+        {0x010,0x092,0x054,0x038,0x1ef,0x038,0x054,0x092,0x010},
+        {0x010,0x038,0x111,0x1bb,0x1ff,0x0fe,0x07c,0x038,0x010},
+        {0x000,0x0c6,0x1ef,0x1ff,0x1ff,0x0fe,0x07c,0x038,0x010},
+        {0x010,0x07c,0x1ff,0x111,0x139,0x092,0x082,0x044,0x038},
+        {0x000,0x1c7,0x1c7,0x000,0x1c7,0x1c7,0x1c7,0x0fe,0x07c},
+        {0x010,0x038,0x07c,0x07c,0x07c,0x07c,0x000,0x07c,0x07c},
+        {0x018,0x030,0x060,0x0fc,0x018,0x030,0x060,0x040,0x080},
+        {0x07c,0x082,0x139,0x151,0x139,0x115,0x139,0x082,0x07c}
+    };
+    for (int row=0; row<9; row++)
+        for (int col=0; col<9; col++)
+            if (icons[static_cast<int>(p)][row] & (256 >> col))
+                box(dc,cx-23+5*col,cy-23+5*row,5,5,color);
+}
+
+void drawChoices(HDC dc) {
+    centerText(dc,-239,17,amber,boss->name()+L"  Lv." + std::to_wstring(boss->rank()) +
+               L"  已击破     +" + std::to_wstring(boss->points()) + L" 分");
+    centerText(dc,-203,34,white,L"选择一项强化");
+    centerText(dc,-148,16,muted,L"本局持续生效    ·    原有技能包仍可拾取");
+    for (int i=0; i<3; i++) {
+        Perk p = offers[i];
+        const auto& card = info(p);
+        bool focus = i == choice;
+        int off = (i-1)*222, x = WIDTH/2+off, y = focus ? -112 : -102;
+        int top = HEIGHT/2 + y;
+        COLORREF accent = focus ? cyan : RGB(148,177,222);
+        box(dc,x-104,top,208,268,focus ? cyan : RGB(51,75,112));
+        box(dc,x-102,top+2,204,264,focus ? RGB(17,51,77) : RGB(15,31,55));
+        centerText(dc,y+12,17,accent,L"[ " + std::to_wstring(i+1) + L" ]",off);
+        perkIcon(dc,p,x,top+75,accent);
+        centerText(dc,y+112,24,white,card.name,off);
+        centerText(dc,y+156,16,white,card.line1,off);
+        centerText(dc,y+182,16,white,card.line2,off);
+        int level = player.upgrades().level(p);
+        std::wstring tag = level ? L"等级 " + std::to_wstring(level) + L" → " + std::to_wstring(level+1)
+                                 : card.maxLevel==1 ? L"首次获得  ·  唯一" : L"首次获得  ·  可叠加";
+        centerText(dc,y+226,15,accent,tag,off);
+    }
+    centerText(dc,206,17,white,L"1 / 2 / 3 直接选取      或      ← → 切换    Enter 确认");
+    centerText(dc,248,15,muted,L"战斗已暂停，选择后继续");
+}
+
+void drawPause(HDC dc) {
+    const auto& owned = player.upgrades();
+    panel(dc,480,480,cyan);
+    centerText(dc,-212,29,white,L"已暂停");
+    centerText(dc,-160,17,cyan,std::wstring(player.aircraft().name)+L"    /    "+player.aircraft().ability+L"    /    本局强化");
+    int row=0;
+    for (int i=0; i<PERK_COUNT; i++) {
+        Perk p = static_cast<Perk>(i);
+        if (!owned.level(p)) continue;
+        std::wstring line = std::wstring(info(p).name)+L"   Lv."+std::to_wstring(owned.level(p));
+        if (p == Perk::Drain) line += L"    再击落 " + std::to_wstring(owned.killsToHeal()) + L" 架回血";
+        if (p == Perk::Barrier) line += owned.barrierReady() ? L"    已就绪" :
+            L"    充能 " + std::to_wstring(owned.rechargeSeconds()) + L" 秒";
+        centerText(dc,-116+row*30,17,white,line);
+        row++;
+    }
+    if (!row) centerText(dc,-12,17,muted,L"每击败一个 Boss，可选择一项强化");
+    centerText(dc,184,17,cyan,L"P 继续游戏     V 声音与显示     Esc 退出游戏");
+}
+
+void drawOverlay(HDC dc) {
+    if (scene == Scene::Countdown) {
+        centerText(dc,66,16,white,L"WASD / 方向键移动    自动开火    P 暂停    F11 全屏");
+        centerText(dc,-80,20,cyan,std::wstring(player.aircraft().name)+L"  ·  准备起飞");
+        centerText(dc,-46,76,white,std::to_wstring((remainingMs+999)/1000));
+    } else if (scene == Scene::Paused) {
+        drawPause(dc);
+    } else if (scene == Scene::Warning) {
+        COLORREF alert = remainingMs % 600 < 300 ? RGB(255,121,83) : RGB(255,184,90);
+        panel(dc,460,170,alert);
+        centerText(dc,-62,30,alert,L"⚠  WARNING");
+        centerText(dc,-9,23,white,boss->name()+L"  Lv." + std::to_wstring(boss->rank()) + L"  即将抵达");
+        centerText(dc,40,15,muted,boss->hint());
+    }
+}
+
+void drawResult(HDC dc) {
+    panel(dc,440,436,cyan);
+    centerText(dc,-188,27,white,std::wstring(player.aircraft().name)+L"    /    战斗结算");
+    centerText(dc,-137,46,amber,std::to_wstring(score));
+    centerText(dc,-66,16,cyan,score > previousBest ? L"刷新历史最高分！" :
+               L"历史最高分    " + std::to_wstring(bestScore));
+    auto seconds = survivalMs/1000;
+    centerText(dc,-14,18,white,L"存活时间    " + std::to_wstring(seconds/60) +
+               L" 分 " + std::to_wstring(seconds%60) + L" 秒");
+    centerText(dc,24,18,white,L"非精英  " + std::to_wstring(kills-eliteKills) +
+        L"      精英机  " + std::to_wstring(eliteKills) + L"      Boss  " + std::to_wstring(bossKills));
+    centerText(dc,68,16,muted,L"齐射 " + std::to_wstring(player.shotCount()) + L"    伤害 " +
+        std::to_wstring(player.bulletPower()) + L"    攻速 " + std::to_wstring(player.fireRate()));
+    centerText(dc,104,16,amber,L"护卫击落 "+std::to_wstring(guardKills)+L"    漏敌 "+std::to_wstring(escaped)+L"    失守 "+std::to_wstring(breaches)+L" 次");
+    if (saveFailed || rankingFailed) centerText(dc,134,15,amber,L"部分成绩未能保存到磁盘");
+    centerText(dc,169,16,cyan,L"R 原机重开      G 换战机      Esc 主菜单");
+}
+
+void drawDemo(HDC dc) {
+    const Profile& p = profiles[demoIndex];
+    int cy = HEIGHT/2;
+    box(dc,0,0,WIDTH,49,RGB(16,32,57));
+    centerText(dc,9-cy,21,cyan,std::wstring(p.name) + L"    " + std::to_wstring(demoIndex+1)
+        + L" / 7     解锁击落数 " + std::to_wstring(p.unlock));
+    box(dc,0,HEIGHT-60,WIDTH,60,RGB(16,32,57));
+    centerText(dc,cy-56,16,amber,p.behavior);
+    centerText(dc,cy-28,14,white,L"← → 切换机型    A / D 移动靶机    Enter 重播    Esc 返回");
+}
+
+// 技能栏只读取状态，绘制次数不会影响冷却。
+void drawSkillBar(HDC dc) {
+    int y = HEIGHT - 37;
+    int x = 10;
+    int icon=5;
+    for (const Skill* skill : player.skillBar()) {
+        bool running = skill->active();
+        COLORREF color = running ? amber : skill->ready() ? cyan : muted;
+        box(dc,x,y,121,32,RGB(19,37,63));
+        SetTextColor(dc,color);
+        art::icons.draw(dc,x+1,y+3,21,21,icon++);
+        label(dc,x+23,y+5,skill->title);
+        std::wstring status = L"就绪";
+        if (running) {
+            int tenths = (skill->effectTime()+99)/100;
+            status = std::to_wstring(tenths/10) + L"." + std::to_wstring(tenths%10) + L"s";
+        } else if (!skill->ready()) {
+            status = std::to_wstring((skill->remaining()+999)/1000) + L"s";
+        }
+        SetTextAlign(dc,TA_RIGHT);
+        label(dc,x+115,y+5,status);
+        SetTextAlign(dc,TA_LEFT);
+        int width = 121*(skill->cooldownMs-skill->remaining())/skill->cooldownMs;
+        if (width > 0) box(dc,x,y+28,width,3,color);
+        x += 128;
+    }
+    SetTextColor(dc,muted);
+    label(dc,x+1,y+7,L"P 暂停");
+    SetTextColor(dc,white);
+}
+void drawWeapons(HDC dc) {
+    const auto& arsenal=player.weapons();
+    auto slots=arsenal.list();
+    int y=HEIGHT-69, start=(WIDTH-700)/2;
+    box(dc,0,y-2,WIDTH,71,RGB(7,16,34));
+    for(int i=0;i<5;i++) {
+        const Weapon& w=*slots[i];
+        bool active=i==arsenal.selected();
+        int x=start+i*124;
+        COLORREF ink=active ? RGB(8,19,40) : w.color;
+        box(dc,x,y,117,26,active ? w.color : RGB(22,36,60));
+        if(active) box(dc,x+2,y+2,22,21,RGB(10,23,46));
+        if(!art::icons.draw(dc,x+2,y+1,22,22,i)) for(int j=0;j<3;j++) {
+            int len=i==3 ? 15 : i==4 ? 16-abs(j-1)*8 : 6;
+            int px=x+7+(i==2 ? abs(j-1)*5 : i==0 ? j*3 : 0);
+            box(dc,px,y+6+j*4,len,2,ink);
+            if(i==1) box(dc,px+8,y+4+j*6,4,2,ink);
+        }
+        SetTextColor(dc,ink);
+        label(dc,x+28,y+4,std::to_wstring(i+1)+L"  "+w.name);
+        box(dc,x,y+24,117,2,RGB(48,62,81));
+        box(dc,x,y+24,w.progress(117),2,ink);
+    }
+    SetTextColor(dc,defense==1 ? RGB(255,99,92) : cyan);
+    label(dc,start+620,y+4,L"防线 "+std::to_wstring(defense)+L"/"+std::to_wstring(player.capacity()));
+    if(alertMs>0 && scene==Scene::Playing){
+        centerText(dc,HEIGHT/2-119,16,lostLife ? RGB(255,99,92) : amber,
+            lostLife ? L"防线失守  生命 −1" : L"漏敌！防线 −1",WIDTH/2-92);
+    }
+    SetTextColor(dc,white);
+}

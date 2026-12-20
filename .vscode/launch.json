@@ -1,0 +1,14 @@
+{
+  "version": "0.2.0",
+  "configurations": [{
+    "name": "PlaneGame",
+    "type": "cppdbg",
+    "request": "launch",
+    "program": "${workspaceFolder}/PlaneGame.exe",
+    "cwd": "${workspaceFolder}",
+    "MIMode": "gdb",
+    "miDebuggerPath": "D:/software/mingw/mingw64/bin/gdb.exe",
+    "preLaunchTask": "Build PlaneGame",
+    "externalConsole": false
+  }]
+}
