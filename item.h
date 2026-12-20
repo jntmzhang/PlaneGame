@@ -21,7 +21,7 @@ public:
     static void drop(std::vector<Item>& out,int x,int y,const Player& p,bool guaranteed = false) {
         int roll = rand()%100;
         if (!guaranteed && roll >= DROP_PERCENT) {
-            if (roll < DROP_PERCENT + LIFE_DROP_PERCENT && p.lifeCount() < Player::MAX_LIVES)
+            if (roll < DROP_PERCENT + LIFE_DROP_PERCENT && p.lifeCount() < p.maxLives())
                 out.emplace_back(x,y,Type::Life);
             return;
         }

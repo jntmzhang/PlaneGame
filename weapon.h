@@ -7,7 +7,7 @@
 struct FireContext {
     int x, y, shots, power, rate, critChance;
     bool pierce, wings;
-    int railMultiplier=5, rayBonus=0;
+    int railMultiplier=5, rayBonus=0, speedBonus=0;
     int muzzle(int i) const {
         int span=(shots-1)*16;
         return std::clamp(x-span/2,3,WIDTH-span-3)+i*16;
@@ -30,12 +30,14 @@ public:
     Weapon(const wchar_t* name,COLORREF color) : name(name),color(color) {}
     virtual ~Weapon()=default;
     virtual void draw(HDC,const FireContext&) const {}
-    void tick() { if (remaining>0) --remaining; }
+    // 用百分之一帧计时，保留不足一帧的余量，低等级科技也能提高平均射速。
+    void tick(int bonus) { if (remaining>0) remaining-=100+bonus; }
     void reset() { remaining=0; }
-    int progress(int width) const { return width*(interval-remaining)/interval; }
+    int progress(int width) const { return width*(interval-std::max(0,remaining))/interval; }
     void fire(const FireContext& c,std::vector<Bullet>& out) {
         if (remaining>0) return;
-        interval=remaining=shoot(c,out);
+        interval=100*shoot(c,out);
+        remaining+=interval;
         if (c.wings)
             for (int side : {-1,1})
                 c.emit(out,std::clamp(c.x+side*53,12,WIDTH-12),Shot::Round,1,0,-10,6);
@@ -125,7 +127,7 @@ public:
         for(auto* w:weapons()) w->reset();
     }
     void fire(const FireContext& c,std::vector<Bullet>& out) {
-        for(auto* w:weapons()) w->tick();
+        for(auto* w:weapons()) w->tick(c.speedBonus);
         Weapon* current=weapons()[index];
         current->fire(c,out);
     }

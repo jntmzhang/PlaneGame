@@ -67,7 +67,7 @@ void addScore(int points) {
     }
 }
 // 一个时刻只显示一个场景。暂停时记住上一个场景。
-enum class Scene { Menu, Map, Clear, Shop, Hangar, Demo, BossDemo, Ranking, Settings, Countdown, Playing, Warning, Upgrade, Paused, Result };
+enum class Scene { Menu, Map, Clear, Tech, Shop, Hangar, Demo, BossDemo, Ranking, Settings, Countdown, Playing, Warning, Upgrade, Paused, Result };
 Scene scene = Scene::Menu, beforePause;
 bool settingsFromPause=false;
 std::unique_ptr<Aircraft> preview;
@@ -77,6 +77,41 @@ Scene shopOrigin;
 int product=0;
 bool confirming=false;
 std::wstring notice;
+Scene techOrigin;
+int node=0;
+void openTech(){
+    techOrigin=scene; scene=Scene::Tech;
+    confirming=false;notice.clear();
+}
+void techKey(int k){
+    if(k==VK_ESCAPE){
+        if(confirming)confirming=false;
+        else scene=techOrigin;
+        return;
+    }
+    if(k==VK_RETURN){
+        const auto& p=career.get();
+        const auto& r=tech::rules[node];
+        int price=r.price(p.research[node]);
+        if(!confirming && price && r.unlocked(p.research) && p.gold>=price){
+            confirming=true; return;
+        }
+        confirming=false;
+        switch(career.research(node)){
+            case Purchase::Success:notice=L"升级成功，已永久保存";audio.play(Sound::Upgrade);break;
+            case Purchase::LockedSave:notice=L"保存失败，已撤销升级和扣款";break;
+            case Purchase::Poor:notice=L"金币不足";break;
+            case Purchase::Maxed:notice=L"已满级";break;
+            case Purchase::Locked:notice=L"请先完成前置科技";break;
+        }
+        return;
+    }
+    int step=(k==VK_DOWN || k=='S')-(k==VK_UP || k=='W');
+    if(step || (k>='1' && k<'1'+tech::Count)){
+        node=step ? (node+step+tech::Count)%tech::Count : k-'1';
+        confirming=false;notice.clear();audio.play(Sound::Click);
+    }
+}
 void shop(int id){
     shopOrigin=scene; scene=Scene::Shop;
     product=id; confirming=false; notice.clear();
@@ -95,6 +130,7 @@ void shopKey(int k){
         confirming=false;
         switch(career.buy(product)){
             case Purchase::Success: notice=L"购买成功，已保存";audio.play(Sound::Upgrade);break;
+            case Purchase::Locked: break;
             case Purchase::Poor: notice=L"金币不足";break;
             case Purchase::Maxed: notice=L"已达最高等级";break;
             case Purchase::LockedSave: notice=L"无法保存，购买已撤销";break;
@@ -242,7 +278,7 @@ void restart(bool carry=false) {
         preview.reset();
     } else if(!carry) player.reset();
     earnings={};
-    if(!carry) player.applyCareer(career.get().rank[int(player.aircraft().model)],career.get().boost);
+    if(!carry) player.applyCareer(career.get().rank[int(player.aircraft().model)],career.get().boost,career.get().research);
     defense=player.capacity();
     escaped=breaches=alertMs=guardKills=guardMs=0;
     lostLife=false;
@@ -299,6 +335,8 @@ void leaveSettings(){
 }
 
 void onKey(int keyCode) {
+    if(scene==Scene::Tech && keyCode!='M'){techKey(keyCode);return;}
+    if((scene==Scene::Menu || scene==Scene::Hangar) && keyCode=='K'){openTech();return;}
     if(keyCode=='M'){ audio.toggleMute(); return; }
     if(scene==Scene::Map){
         int& i=stages.selection;
@@ -410,7 +448,7 @@ void onKey(int keyCode) {
         return;
     }
     if (scene == Scene::Menu || scene == Scene::Settings) {
-        int count = 6;
+        int count = scene==Scene::Menu ? 7 : 6;
         int dir=(keyCode==VK_RIGHT || keyCode=='D')-(keyCode==VK_LEFT || keyCode=='A');
         if(scene==Scene::Settings && selected<3 && dir){
             audio.adjust(selected,5*dir);
@@ -428,6 +466,7 @@ void onKey(int keyCode) {
                 else if(selected==4) scene=Scene::Ranking;
                 else if (selected == 2) scene = Scene::Settings;
                 else if(selected==3) shop(career.get().last);
+                else if(selected==5) openTech();
                 else PostQuitMessage(0);
                 selected = 0;
             } else if (selected == 3) scrollStars = !scrollStars;
@@ -448,7 +487,8 @@ void onKey(int keyCode) {
             scene = Scene::Menu;
             stages.endless();
             selected = 0;
-        } else PostQuitMessage(0);
+        } else if(selected==5) openTech();
+                else PostQuitMessage(0);
     }
 }
 
@@ -625,7 +665,7 @@ void updateGuards(int ms){
 void update(DWORD elapsed) {
     if (scene == Scene::Paused || scene == Scene::Upgrade || settingsFromPause) return;
     if(scene==Scene::Clear){stages.animation=std::min(1000,stages.animation+int(elapsed));updateSparks(int(elapsed));return;}
-    if(scene==Scene::Map)return;
+    if(scene==Scene::Map || scene==Scene::Tech)return;
     art::engine.update(elapsed);
     art::shield.update(elapsed);
     if (scrollStars) skyMs += elapsed;
@@ -715,6 +755,7 @@ void draw(HDC dc) {
     background(dc,scene==Scene::Menu,stages.number()-1);
     if(scene==Scene::Map){drawMap(dc);return;}
     if(scene==Scene::Clear){drawSparks(dc);drawClear(dc);return;}
+    if(scene==Scene::Tech){drawTech(dc);return;}
     if(scene==Scene::Shop){drawShop(dc);return;}
     if(scene==Scene::Hangar){ drawHangar(dc); return; }
     if (scene == Scene::BossDemo) {
@@ -774,8 +815,8 @@ void draw(HDC dc) {
     drawSkillBar(dc);
     SetTextColor(dc, RGB(255,139,173));
     label(dc, WIDTH-145, HEIGHT-28, L"生命");
-    for (int i = 0; i < Player::MAX_LIVES; i++) {
-        int x = WIDTH - 105 + i * 19, y = HEIGHT - 25;
+    for (int i = 0; i < player.maxLives(); i++) {
+        int x = WIDTH - 105 + i * std::min(19,92/(player.maxLives()-1)), y = HEIGHT - 25;
         COLORREF c = i < player.lifeCount() ? RGB(255,95,146) : RGB(70,78,99);
         box(dc, x+2, y, 4, 2, c);
         box(dc, x+8, y, 4, 2, c);
@@ -806,8 +847,9 @@ void gameTick(DWORD ms){
 
 int main() {
     if(!art::load())
-        MessageBoxW(nullptr,L"图片缺失或格式不正确。请检查游戏目录中的 assets 文件夹。部分图形将使用简化外观。",L"飞机大战 V2.8",MB_OK|MB_ICONWARNING);
+        MessageBoxW(nullptr,L"图片缺失或格式不正确。请检查游戏目录中的 assets 文件夹。部分图形将使用简化外观。",L"飞机大战 V2.9",MB_OK|MB_ICONWARNING);
     loadRecord();
+    tech::load(art::folder()+L"tech.cfg");
     career.load(recordPath.substr(0,recordPath.find_last_of(L"\\")+1)+L"progress.txt");
     audio.load(art::folder()+L"audio\\", recordPath.substr(0,recordPath.find_last_of(L"\\")+1)+L"volume.txt");
     audio.open();

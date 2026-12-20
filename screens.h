@@ -67,6 +67,52 @@ void drawClear(HDC dc){
     centerText(dc,172,15,white,L"R 重玩本关     Esc 返回地图");
 }
 
+void drawTech(HDC dc){
+    const auto& p=career.get();
+    auto lv=p.research;
+    auto value=tech::bonuses(lv);
+    int cx=WIDTH/2,cy=HEIGHT/2;
+    panel(dc,678,592,cyan);
+    centerText(dc,-271,30,white,L"永久科技树",-207);
+    centerText(dc,-264,20,amber,L"金币   "+std::to_wstring(p.gold),200);
+    centerText(dc,-218,15,tech::fallback?amber:muted,
+        tech::fallback?L"tech.cfg 缺失或格式错误，正在使用默认参数":L"全机型共享    /    无尽生存 + 剧情闯关    /    自动保存");
+    for(int i=0;i<tech::Count;++i){
+        auto& r=tech::rules[i];
+        int y=-181+i*63, price=r.price(lv[i]);
+        bool open=r.unlocked(lv),focus=i==node;
+        COLORREF accent=open?(i%2?RGB(125,244,180):cyan):muted;
+        if(r.parent>=0){
+            int x=cx-314+5*i,top=cy-154+r.parent*63;
+            box(dc,x,top,2,63*(i-r.parent),accent);
+            box(dc,x,top,cx-270-x,2,accent);
+            box(dc,x,cy+y+27,cx-270-x,2,accent);
+        }
+        box(dc,cx-270,cy+y,569,54,focus?accent:RGB(37,62,90));
+        box(dc,cx-266,cy+y+1,564,52,focus?RGB(22,65,91):RGB(9,23,45));
+        centerText(dc,y+15,17,accent,std::to_wstring(i+1),-242);
+        centerText(dc,y+12,20,white,tech::titles[i],-166);
+        centerText(dc,y+7,15,accent,L"Lv."+std::to_wstring(std::min(lv[i],r.maximum))+L" / "+std::to_wstring(r.maximum),-43);
+        int w=98/r.maximum;
+        for(int j=0;j<r.maximum;++j)box(dc,cx-92+w*j,cy+y+33,w-2,5,j<lv[i]?accent:RGB(54,81,111));
+        centerText(dc,y+14,18,white,L"+"+std::to_wstring(value[i])+(i>=tech::Speed?L"%":L""),66);
+        std::wstring status=!price?L"已满级":!open?std::wstring(tech::titles[r.parent])+L" Lv."+std::to_wstring(r.need):std::to_wstring(price)+L" 金币";
+        centerText(dc,y+15,16,open?amber:muted,status,193);
+    }
+    const auto& r=tech::rules[node];
+    int price=r.price(lv[node]);
+    std::wstring unit=node>=tech::Speed?L"%":L"";
+    std::wstring effect=std::wstring(tech::effects[node])+L"    +"+std::to_wstring(value[node])+unit;
+    if(price)effect+=L"    →    +"+std::to_wstring(value[node]+r.value)+unit;
+    centerText(dc,149,21,cyan,effect);
+    std::wstring msg=notice;
+    if(confirming)msg=L"花费 "+std::to_wstring(price)+L" 金币升级？  Enter 确认    Esc 取消";
+    else if(msg.empty() && !r.unlocked(lv))msg=L"需要 "+std::wstring(tech::titles[r.parent])+L" 达到 Lv."+std::to_wstring(r.need);
+    else if(msg.empty())msg=!price?L"已满级":price>p.gold?L"还差 "+std::to_wstring(price-p.gold)+L" 金币":L"按 Enter 查看升级确认";
+    centerText(dc,192,17,amber,msg);
+    centerText(dc,247,16,white,L"↑ ↓ 或 1 - 5 选择科技       Enter 升级       Esc 返回");
+}
+
 void drawShop(HDC dc){
     auto& p=career.get();
     int cx=WIDTH/2,cy=HEIGHT/2;
@@ -105,7 +151,7 @@ void drawHangar(HDC dc){
     const COLORREF accents[]={cyan,RGB(69,248,197),amber,RGB(255,105,128),RGB(179,242,86),RGB(206,150,255)};
     COLORREF color=accents[index];
     centerText(dc,-285,31,white,stages.active()?stages.current().name:L"无尽生存");
-    centerText(dc,-239,15,muted,L"金币  "+std::to_wstring(career.get().gold)+L"      /      "+(career.get().rank[index] ? L"Lv."+std::to_wstring(career.get().rank[index]) : L"解锁需 "+std::to_wstring(unlockPrice[index])+L" 金币")+L"      /      T 补给商店");
+    centerText(dc,-239,15,muted,L"金币  "+std::to_wstring(career.get().gold)+L"      /      "+(career.get().rank[index] ? L"Lv."+std::to_wstring(career.get().rank[index]) : L"解锁需 "+std::to_wstring(unlockPrice[index])+L" 金币")+L"      /      T 补给商店     K 科技树");
     box(dc,cx-319,cy-195,638,246,RGB(10,25,49));
     box(dc,cx-319,cy-195,638,3,color);
     for(int i=0;i<9;i++){
@@ -116,7 +162,7 @@ void drawHangar(HDC dc){
     fighter(dc,cx-195,cy-76+lift,8,color,index);
     centerText(dc,-176,32,white,a.name,17);
     centerText(dc,-162,17,color,a.role,125);
-    centerText(dc,-115,17,white,L"生命  "+std::to_wstring(a.lives+career.get().boost[2])+L"      移速  "+
+    centerText(dc,-115,17,white,L"生命  "+std::to_wstring(a.lives+career.get().boost[2]+tech::bonuses(career.get().research)[tech::Life])+L"      移速  "+
         std::to_wstring(a.speed)+L"      防线  "+std::to_wstring(a.tuning().defense),108);
     auto weapon=player.weapons().list()[a.weaponKey-'1'];
     centerText(dc,-79,17,weapon->color,L"初始武器     "+std::wstring(weapon->name),108);
@@ -149,20 +195,20 @@ void drawMenu(HDC dc) {
             fighter(dc,cx+150,cy-40,6,cyan);
         int left=cx-302;
         for(int i=0;i<3;i++) box(dc,left+12*i,cy-247,7,14,i==2 ? amber : cyan);
-        centerText(dc,-251,15,cyan,L"O R B I T A L    /    V 2.8",-169);
+        centerText(dc,-251,15,cyan,L"O R B I T A L    /    V 2.9",-169);
         centerText(dc,-211,60,RGB(18,92,146),L"飞机大战",-184);
         centerText(dc,-216,60,white,L"飞机大战",-184);
         centerText(dc,-126,16,amber,L"最高 "+std::to_wstring(bestScore)+L"    金币 "+std::to_wstring(career.get().gold),-183);
         if(career.error())centerText(dc,-98,14,amber,L"进度无法保存，请检查存档",-183);
-        const wchar_t* options[]={L"无尽生存",L"剧情闯关",L"设置",L"补给商店",L"排行榜",L"退出游戏"};
-        for(int i=0;i<6;i++) {
+        const wchar_t* options[]={L"无尽生存",L"剧情闯关",L"设置",L"补给商店",L"排行榜",L"永久科技树   K",L"退出游戏"};
+        for(int i=0;i<7;i++) {
             bool focus=selected==i;
-            int y=-73+45*i;
+            int y=-73+38*i;
             COLORREF ink=focus ? RGB(5,25,52) : white;
-            box(dc,left,cy+y,235,41,focus ? cyan : RGB(15,34,62));
-            box(dc,left,cy+y,3,41,focus ? white : RGB(43,97,141));
-            centerText(dc,y+11,15,focus ? ink : muted,L"0"+std::to_wstring(i+1),-276);
-            centerText(dc,y+7,20,ink,options[i],-187);
+            box(dc,left,cy+y,235,35,focus ? cyan : RGB(15,34,62));
+            box(dc,left,cy+y,3,35,focus ? white : RGB(43,97,141));
+            centerText(dc,y+8,15,focus ? ink : muted,L"0"+std::to_wstring(i+1),-276);
+            centerText(dc,y+4,19,ink,options[i],-187);
             if(focus) centerText(dc,y+6,21,ink,L"›",-91);
         }
         box(dc,0,cy+201,WIDTH,HEIGHT-cy-201,RGB(5,15,33));

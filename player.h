@@ -1,5 +1,6 @@
 #pragma once
 #include "aircraft.h"
+#include "tech.h"
 #include "skills.h"
 #include "weapon.h"
 #include "upgrades.h"
@@ -15,10 +16,11 @@ class Player {
     int x = WIDTH/2, y = HEIGHT-98;
     int lives = craft->lives, protectionMs = 0;
     int shots = 1, damage = 1, rate = 1;
+    tech::Levels bonus{};
     Arsenal arsenal;
     FireContext loadout() const {
-        return {x,y,shots,bulletPower(),rate,20*perks.level(Perk::Critical),
-                perks.level(Perk::Pierce)>0,perks.level(Perk::Wing)>0,stats.railMultiplier,stats.rayBonus};
+        return {x,y,shots,bulletPower(),rate,critChance(),
+                perks.level(Perk::Pierce)>0,perks.level(Perk::Wing)>0,stats.railMultiplier,stats.rayBonus,bonus[tech::Speed]};
     }
     Upgrades perks;
     DashSkill dash;
@@ -31,10 +33,12 @@ public:
     static constexpr int MAX_LIVES = 5, MAX_SHOTS = 5, MAX_DAMAGE = 5, MAX_RATE = 6;
     int posX() const { return x; }
     int posY() const { return y; }
+    int maxLives() const { return MAX_LIVES+bonus[tech::Life]; }
+    int critChance() const { return bonus[tech::Critical]+20*perks.level(Perk::Critical); }
     int lifeCount() const { return lives; }
     int shotCount() const { return shots; }
     int shotDamage() const { return damage; }  // 只用于基础道具的上限判定
-    int bulletPower() const { return damage + perks.level(Perk::Power); }
+    int bulletPower() const { return damage + bonus[tech::Attack] + perks.level(Perk::Power); }
     const Upgrades& upgrades() const { return perks; }
     bool learn(Perk p) { return perks.learn(p); }
     void onKill() { if (perks.healOnKill()) addLife(); }
@@ -53,6 +57,7 @@ public:
         x = WIDTH/2;
         y = HEIGHT-98;
         perks = {};
+        bonus = {};
         lives = craft->lives;
         if(stats.wings) perks.learn(Perk::Wing);
         shots = damage = rate = 1;
@@ -66,13 +71,15 @@ public:
         }
     }
     // 仅正式出击调用。基础属性、机型被动已经由 reset 恢复。
-    void applyCareer(int rank,const std::array<int,3>& boost) {
+    void applyCareer(int rank,const std::array<int,3>& boost,const tech::Levels& levels={}) {
+        bonus=tech::bonuses(levels);
         damage=1+boost[0];
         rate=1+boost[1];
-        lives=std::min(MAX_LIVES,craft->lives+boost[2]);
+        lives=std::min(maxLives(),craft->lives+boost[2]+bonus[tech::Life]);
         int percent=100-5*(rank-1);
         for(Skill* skill:skills())
-            skill->cooldownMs=skill->cooldownMs*percent/100;
+            skill->cooldownMs=skill->cooldownMs*percent*(100-bonus[tech::Skill])/10000;
+        shield.durationMs=shield.durationMs*(100+bonus[tech::Skill])/100;
     }
     void resize(int w,int h) {
         x = MulDiv(x,w,WIDTH);
@@ -128,7 +135,7 @@ public:
         if(lives>0) --lives;
         protectionMs=std::max(protectionMs,PROTECTION_MS);
     }
-    void addLife() { lives = std::min(MAX_LIVES,lives+1); }
+    void addLife() { lives = std::min(maxLives(),lives+1); }
     void addShot() { shots = std::min(MAX_SHOTS,shots+1); }
     void addDamage() { damage = std::min(MAX_DAMAGE,damage+1); }
     void addRate() { rate = std::min(MAX_RATE,rate+1); }

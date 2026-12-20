@@ -1,5 +1,6 @@
 #pragma once
 #include "aircraft.h"
+#include "tech.h"
 #include <windows.h>
 #include <array>
 #include <algorithm>
@@ -24,7 +25,7 @@ struct UpgradeSpec {
 inline constexpr UpgradeSpec upgradesForSale[]={
     {L"强化弹头",L"每级初始伤害 +1",2,300},
     {L"快速装填",L"每级初始攻速 +1",2,200},
-    {L"备用机体",L"初始生命 +1，上限 5",1,450}
+    {L"备用机体",L"初始生命 +1，可叠加科技",1,450}
 };
 inline constexpr int unlockPrice[MODEL_COUNT]={0,150,200,300,350,400};
 constexpr int MAX_RANK=5;
@@ -32,6 +33,7 @@ constexpr int MAX_RANK=5;
 // 商店商品编号 0～5 对应战机，之后为所有机型通用的永久强化。
 struct ProfileData {
     std::array<int,5> stars{};
+    tech::Levels research{};
     int gold=200, mode=1, last=0;
     std::array<int,MODEL_COUNT> rank{1}; // 0 未解锁，1～5 已拥有
     std::array<int,3> boost{};
@@ -47,6 +49,7 @@ struct ProfileData {
     bool valid() const {
         if(gold<0 || mode<0 || mode>=4 || last<0 || last>=MODEL_COUNT || !rank[0] || !rank[last]) return false;
         for(int i=0;i<5;i++) if(stars[i]<0 || stars[i]>3 || (i && stars[i] && !stars[i-1]))return false;
+        for(int lv:research) if(lv<0 || lv>10) return false;
         for(int lv:rank) if(lv<0 || lv>MAX_RANK) return false;
         for(size_t i=0;i<boost.size();++i)
             if(boost[i]<0 || boost[i]>upgradesForSale[i].maximum) return false;
@@ -54,7 +57,7 @@ struct ProfileData {
     }
 };
 
-enum class Purchase { Success, LockedSave, Maxed, Poor };
+enum class Purchase { Success, LockedSave, Maxed, Poor, Locked };
 class Progress {
     std::wstring path;
     bool corrupt=false,failed=false;
@@ -78,8 +81,9 @@ public:
         in>>magic>>next.gold>>next.mode>>next.last;
         for(int& x:next.rank) in>>x;
         for(int& x:next.boost) in>>x;
-        if(magic=="PlaneGame2") for(int& x:next.stars) in>>x;
+        if(magic=="PlaneGame3" || magic=="PlaneGame2") for(int& x:next.stars) in>>x;
         else if(magic!="PlaneGame1")bad=true;
+        if(magic=="PlaneGame3") for(int& x:next.research) in>>x;
         if(bad || !in || !next.valid() || (in>>extra)){
             corrupt=true; return; // 不覆盖有问题的旧档
         }
@@ -92,10 +96,11 @@ public:
         FILE* f=_wfopen(temp.c_str(),L"wb");
         failed=true;
         if(!f) return false;
-        fprintf(f,"PlaneGame2 %d %d %d\n",data.gold,data.mode,data.last);
+        fprintf(f,"PlaneGame3 %d %d %d\n",data.gold,data.mode,data.last);
         for(int x:data.rank) fprintf(f,"%d ",x);
         for(int x:data.boost) fprintf(f,"%d ",x);
         for(int x:data.stars) fprintf(f,"%d ",x);
+        for(int x:data.research) fprintf(f,"%d ",x);
         bool ok=!ferror(f);
         if(fclose(f)!=0) ok=false;
         if(ok && MoveFileExW(temp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))
@@ -112,6 +117,18 @@ public:
         if(id<MODEL_COUNT) ++data.rank[id];
         else ++data.boost[id-MODEL_COUNT];
         if(!save()){ data=before; return Purchase::LockedSave; }
+        return Purchase::Success;
+    }
+    Purchase research(int id){
+        const auto& r=tech::rules.at(id);
+        int price=r.price(data.research[id]);
+        if(!price)return Purchase::Maxed;
+        if(!r.unlocked(data.research))return Purchase::Locked;
+        if(data.gold<price)return Purchase::Poor;
+        auto before=data;
+        data.gold-=price;
+        ++data.research[id];
+        if(!save()){data=before;return Purchase::LockedSave;}
         return Purchase::Success;
     }
     bool choose(int model,int mode){
