@@ -29,13 +29,45 @@ void menuRow(HDC dc, int i, int y, const std::wstring& title) {
     centerText(dc, y+7, 20, active ? RGB(7,26,47) : white, title);
 }
 
+void drawShop(HDC dc){
+    auto& p=career.get();
+    int cx=WIDTH/2,cy=HEIGHT/2;
+    bool fleet=product<MODEL_COUNT;
+    centerText(dc,-289,30,white,L"补给商店");
+    centerText(dc,-238,19,amber,L"可用金币    "+std::to_wstring(p.gold));
+    for(int i=0;i<2;i++){
+        int x=i ? 155 : -155;
+        bool active=i==int(!fleet);
+        box(dc,cx+x-150,cy-194,300,40,active ? cyan : RGB(21,42,69));
+        centerText(dc,-188,19,active ? RGB(4,20,38) : muted,i ? L"永久强化" : L"战机与升级",x);
+    }
+    for(int i=0;i<(fleet ? MODEL_COUNT : 3);i++){
+        int id=fleet ? i : i+MODEL_COUNT, y=-143+i*(fleet ? 51 : 99);
+        bool focus=product==id;
+        int price=p.cost(id),level=fleet ? p.rank[i] : p.boost[i];
+        box(dc,cx-305,cy+y,610,fleet ? 47 : 92,focus ? RGB(23,66,93) : RGB(13,31,55));
+        if(focus) box(dc,cx-305,cy+y,4,fleet ? 47 : 92,cyan);
+        if(fleet) art::fleet.draw(dc,cx-277,cy+y+1,45,45,i);
+        else art::icons.draw(dc,cx-279,cy+y+20,50,50,4+i);
+        centerText(dc,y+9,19,white,fleet ? makeAircraft(Model(i))->name : upgradesForSale[i].title,-166);
+        centerText(dc,y+11,16,muted,fleet && !level ? L"未解锁" : L"Lv."+std::to_wstring(level)+L" / "+std::to_wstring(fleet ? MAX_RANK : upgradesForSale[i].maximum),-40);
+        centerText(dc,y+11,16,price>p.gold ? muted : amber,price ? std::wstring(fleet && !level ? L"解锁    " : L"升级    ")+std::to_wstring(price)+L" 金币" : L"已满级",175);
+        if(!fleet)centerText(dc,y+51,16,cyan,upgradesForSale[i].text,-116);
+    }
+    centerText(dc,170,16,muted,fleet ? L"每升一级，本机主动技能冷却减少 5%，最高减少 20%" : L"所有战机共享，下一局出击时生效");
+    std::wstring msg=confirming ? L"花费 "+std::to_wstring(p.cost(product))+L" 金币？  Enter 确认   Esc 取消" : notice;
+    if(career.error()) msg=career.damaged()?L"存档异常，已保护原文件，无法保存":L"无法保存，请检查写入权限，购买未扣款";
+    centerText(dc,214,18,amber,msg.empty()?L"按 Enter 查看购买确认":msg);
+    centerText(dc,262,16,white,L"← → 切换分类      ↑ ↓ 选择      Enter 购买      Esc 返回");
+}
+
 void drawHangar(HDC dc){
     const Aircraft& a=*preview;
     int cx=WIDTH/2,cy=HEIGHT/2,index=int(a.model);
     const COLORREF accents[]={cyan,RGB(69,248,197),amber,RGB(255,105,128),RGB(179,242,86),RGB(206,150,255)};
     COLORREF color=accents[index];
     centerText(dc,-285,31,white,L"出击机库");
-    centerText(dc,-239,15,muted,L"选择战机    /    全部机型已解锁    /    出击后可自由切换武器");
+    centerText(dc,-239,15,muted,L"金币  "+std::to_wstring(career.get().gold)+L"      /      "+(career.get().rank[index] ? L"Lv."+std::to_wstring(career.get().rank[index]) : L"解锁需 "+std::to_wstring(unlockPrice[index])+L" 金币")+L"      /      T 补给商店");
     box(dc,cx-319,cy-195,638,246,RGB(10,25,49));
     box(dc,cx-319,cy-195,638,3,color);
     for(int i=0;i<9;i++){
@@ -46,7 +78,7 @@ void drawHangar(HDC dc){
     fighter(dc,cx-195,cy-76+lift,8,color,index);
     centerText(dc,-176,32,white,a.name,17);
     centerText(dc,-162,17,color,a.role,125);
-    centerText(dc,-115,17,white,L"生命  "+std::to_wstring(a.lives)+L"      移速  "+
+    centerText(dc,-115,17,white,L"生命  "+std::to_wstring(a.lives+career.get().boost[2])+L"      移速  "+
         std::to_wstring(a.speed)+L"      防线  "+std::to_wstring(a.tuning().defense),108);
     auto weapon=player.weapons().list()[a.weaponKey-'1'];
     centerText(dc,-79,17,weapon->color,L"初始武器     "+std::wstring(weapon->name),108);
@@ -63,11 +95,12 @@ void drawHangar(HDC dc){
         bool active=i==index;
         box(dc,x-48,cy+72,96,114,active ? color : RGB(36,58,84));
         box(dc,x-46,cy+74,92,110,active ? RGB(23,52,76) : RGB(11,27,48));
-        if(!art::fleet.draw(dc,x-36,cy+79,72,72,i)) fighter(dc,x,cy+114,2,accents[i],i);
-        centerText(dc,153,15,active ? color : white,std::to_wstring(i+1)+L" "+model->name,x-cx);
+        if(!art::fleet.draw(dc,x-36,cy+79,72,72,i,career.get().rank[i]?255:105)) fighter(dc,x,cy+114,2,accents[i],i);
+        centerText(dc,153,15,active ? color : white,std::wstring(career.get().rank[i]?L"":L"锁 ")+model->name,x-cx);
     }
-    centerText(dc,207,16,amber,L"漏 1 架消耗 1 格防线，耗尽扣 1 命并补满。击败 Boss 修复防线。");
-    centerText(dc,256,17,white,L"← → 或 1 – 6 选择       Enter 出击       Esc 返回");
+    auto& d=modes[difficulty];
+    centerText(dc,207,17,amber,L"↑ ↓  "+std::wstring(d.name)+L"      敌速 "+std::to_wstring(d.speed)+L"%      敌血 "+std::to_wstring(d.hp)+L"%      金币 "+std::to_wstring(d.coins)+L"%");
+    centerText(dc,256,17,white,L"← → 或 1 – 6 选机     ↑ ↓ 难度     Enter 出击或解锁     Esc 返回");
 }
 
 void drawMenu(HDC dc) {
@@ -78,14 +111,15 @@ void drawMenu(HDC dc) {
             fighter(dc,cx+150,cy-40,6,cyan);
         int left=cx-302;
         for(int i=0;i<3;i++) box(dc,left+12*i,cy-247,7,14,i==2 ? amber : cyan);
-        centerText(dc,-251,15,cyan,L"O R B I T A L    /    V 2.6",-169);
+        centerText(dc,-251,15,cyan,L"O R B I T A L    /    V 2.7",-169);
         centerText(dc,-211,60,RGB(18,92,146),L"飞机大战",-184);
         centerText(dc,-216,60,white,L"飞机大战",-184);
-        centerText(dc,-126,17,amber,L"历史最高分     "+std::to_wstring(bestScore),-237);
-        const wchar_t* options[]={L"出击机库",L"排行榜",L"设置",L"退出游戏"};
-        for(int i=0;i<4;i++) {
+        centerText(dc,-126,16,amber,L"最高 "+std::to_wstring(bestScore)+L"    金币 "+std::to_wstring(career.get().gold),-183);
+        if(career.error())centerText(dc,-98,14,amber,L"进度无法保存，请检查存档",-183);
+        const wchar_t* options[]={L"出击机库",L"排行榜",L"设置",L"补给商店",L"退出游戏"};
+        for(int i=0;i<5;i++) {
             bool focus=selected==i;
-            int y=-64+55*i;
+            int y=-68+51*i;
             COLORREF ink=focus ? RGB(5,25,52) : white;
             box(dc,left,cy+y,235,45,focus ? cyan : RGB(15,34,62));
             box(dc,left,cy+y,3,45,focus ? white : RGB(43,97,141));
@@ -228,10 +262,9 @@ void drawResult(HDC dc) {
                L" 分 " + std::to_wstring(seconds%60) + L" 秒");
     centerText(dc,24,18,white,L"非精英  " + std::to_wstring(kills-eliteKills) +
         L"      精英机  " + std::to_wstring(eliteKills) + L"      Boss  " + std::to_wstring(bossKills));
-    centerText(dc,68,16,muted,L"齐射 " + std::to_wstring(player.shotCount()) + L"    伤害 " +
-        std::to_wstring(player.bulletPower()) + L"    攻速 " + std::to_wstring(player.fireRate()));
+    centerText(dc,65,17,cyan,std::wstring(mode().name)+L"   金币 +"+std::to_wstring(earnings.total)+L"（含结算 +"+std::to_wstring(earnings.bonus)+L"）   余额 "+std::to_wstring(career.get().gold));
     centerText(dc,104,16,amber,L"护卫击落 "+std::to_wstring(guardKills)+L"    漏敌 "+std::to_wstring(escaped)+L"    失守 "+std::to_wstring(breaches)+L" 次");
-    if (saveFailed || rankingFailed) centerText(dc,134,15,amber,L"部分成绩未能保存到磁盘");
+    if (saveFailed || rankingFailed || career.error()) centerText(dc,134,15,amber,L"部分成绩或金币未能保存");
     centerText(dc,169,16,cyan,L"R 原机重开      G 换战机      Esc 主菜单");
 }
 

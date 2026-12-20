@@ -1,4 +1,9 @@
 #include "sound.h"
+#include "progress.h"
+Progress career;
+Earnings earnings;
+int difficulty=1;
+const Difficulty& mode(){ return modes[career.get().mode]; }
 #include "effects.h"
 #include "enemy.h"
 #include "player.h"
@@ -20,7 +25,7 @@ const int MAX_ENEMIES = 6;        // 最多同时出现几架（最多可设为 
 const int KILLS_PER_HP = 8;
 const int MAX_HP = 11;
 // 第 6 次击落后提前增加一点，之后每 8 架成长，保留各机型的血量倍率。
-int enemyHealth(int count){ return std::min(MAX_HP,1+(count+2)/KILLS_PER_HP); }
+int enemyHealth(int count){ return std::max(1,(std::min(MAX_HP,1+(count+2)/KILLS_PER_HP)*mode().hp+50)/100); }
 
 Player player;
 Offers offers{};
@@ -61,14 +66,53 @@ void addScore(int points) {
     }
 }
 // 一个时刻只显示一个场景。暂停时记住上一个场景。
-enum class Scene { Menu, Hangar, Demo, BossDemo, Ranking, Settings, Countdown, Playing, Warning, Upgrade, Paused, Result };
+enum class Scene { Menu, Shop, Hangar, Demo, BossDemo, Ranking, Settings, Countdown, Playing, Warning, Upgrade, Paused, Result };
 Scene scene = Scene::Menu, beforePause;
 bool settingsFromPause=false;
 std::unique_ptr<Aircraft> preview;
 int defense=4, escaped=0, breaches=0, alertMs=0, guardKills=0, guardMs=0;
 bool lostLife=false;
+Scene shopOrigin;
+int product=0;
+bool confirming=false;
+std::wstring notice;
+void shop(int id){
+    shopOrigin=scene; scene=Scene::Shop;
+    product=id; confirming=false; notice.clear();
+}
+void shopKey(int k){
+    if(k==VK_ESCAPE){
+        if(confirming) confirming=false;
+        else scene=shopOrigin;
+        return;
+    }
+    if(k==VK_RETURN){
+        int price=career.get().cost(product);
+        if(!confirming && price && career.get().gold>=price){
+            confirming=true; return;
+        }
+        confirming=false;
+        switch(career.buy(product)){
+            case Purchase::Success: notice=L"购买成功，已保存";audio.play(Sound::Upgrade);break;
+            case Purchase::Poor: notice=L"金币不足";break;
+            case Purchase::Maxed: notice=L"已达最高等级";break;
+            case Purchase::LockedSave: notice=L"无法保存，购买已撤销";break;
+        }
+        return;
+    }
+    int step=(k==VK_DOWN || k=='S')-(k==VK_UP || k=='W');
+    if(k==VK_LEFT || k==VK_RIGHT || k=='A' || k=='D' || k==VK_TAB)
+        product=product<MODEL_COUNT ? MODEL_COUNT : 0;
+    else if(step){
+        int start=product<MODEL_COUNT ? 0 : MODEL_COUNT;
+        int n=start ? 3 : MODEL_COUNT;
+        product=start+(product-start+step+n)%n;
+    } else return;
+    confirming=false;notice.clear();audio.play(Sound::Click);
+}
 void enterHangar(){
-    preview=makeAircraft(player.aircraft().model);
+    difficulty=career.get().mode;
+    preview=makeAircraft(Model(career.get().last));
     scene=Scene::Hangar;
 }
 int selected = 0, eliteKills = 0, bossKills = 0, previousBest = 0;
@@ -90,6 +134,10 @@ void loadRanking() {
 }
 
 void finishGame() {
+    if(scene==Scene::Result) return;
+    int prior=earnings.total;
+    earnings.add(career,kills/5*10+bossKills*20);
+    earnings.bonus=earnings.total-prior;
     audio.stopEffects();
     audio.play(Sound::Defeat);
     scene = Scene::Result;
@@ -140,7 +188,7 @@ void resizeField(int w, int h) {
 double enemySpeed() {
     double speed = ENEMY_START_SPEED + double(kills) / KILLS_PER_SPEED;
     if (speed > ENEMY_MAX_SPEED) speed = ENEMY_MAX_SPEED;
-    return speed;
+    return speed*mode().speed/100.;
 }
 
 // 击落 10 架后解锁精英，每多击落两架增加 1 个百分点。
@@ -189,6 +237,8 @@ void restart() {
         player.deploy(preview->model);
         preview.reset();
     } else player.reset();
+    earnings={};
+    player.applyCareer(career.get().rank[int(player.aircraft().model)],career.get().boost);
     defense=player.capacity();
     escaped=breaches=alertMs=guardKills=guardMs=0;
     lostLife=false;
@@ -234,10 +284,16 @@ void leaveSettings(){
 
 void onKey(int keyCode) {
     if(keyCode=='M'){ audio.toggleMute(); return; }
+    if(scene==Scene::Shop){shopKey(keyCode);return;}
     if(scene==Scene::Hangar){
         int i=int(preview->model);
         if(keyCode==VK_ESCAPE){ scene=Scene::Menu; preview.reset(); return; }
-        if(keyCode==VK_RETURN){ restart(); return; }
+        if(keyCode=='T' || (keyCode==VK_RETURN && !career.get().rank[i])){shop(i);return;}
+        if(keyCode==VK_UP || keyCode=='W' || keyCode==VK_DOWN || keyCode=='S'){
+            difficulty=(difficulty+((keyCode==VK_UP || keyCode=='W') ? 3 : 1))%4;
+            audio.play(Sound::Click);return;
+        }
+        if(keyCode==VK_RETURN){ if(career.choose(i,difficulty)) restart(); return; }
         if(keyCode==VK_LEFT || keyCode=='A') i=(i+MODEL_COUNT-1)%MODEL_COUNT;
         else if(keyCode==VK_RIGHT || keyCode=='D') i=(i+1)%MODEL_COUNT;
         else if(keyCode>='1' && keyCode<'1'+MODEL_COUNT) i=keyCode-'1';
@@ -320,7 +376,7 @@ void onKey(int keyCode) {
         return;
     }
     if (scene == Scene::Menu || scene == Scene::Settings) {
-        int count = scene == Scene::Menu ? 4 : 6;
+        int count = scene == Scene::Menu ? 5 : 6;
         int dir=(keyCode==VK_RIGHT || keyCode=='D')-(keyCode==VK_LEFT || keyCode=='A');
         if(scene==Scene::Settings && selected<3 && dir){
             audio.adjust(selected,5*dir);
@@ -336,6 +392,7 @@ void onKey(int keyCode) {
                 if (selected == 0) enterHangar();
                 else if (selected == 1) scene = Scene::Ranking;
                 else if (selected == 2) scene = Scene::Settings;
+                else if(selected==3) shop(career.get().last);
                 else PostQuitMessage(0);
                 selected = 0;
             } else if (selected == 3) scrollStars = !scrollStars;
@@ -386,6 +443,7 @@ void startBoss() {
     scene = Scene::Warning;
     remainingMs = 2000;
     boss = makeBoss(kills/BOSS_INTERVAL);
+    boss->scaleHealth(mode().hp);
     enemyCount = 0;
     enemyBullets.clear();
     bullets.clear();
@@ -395,6 +453,7 @@ void startBoss() {
 void defeatBoss() {
     audio.play(Sound::Heavy);
     bossKills++;
+    earnings.add(career,80);
     enemyCount=0; // 清退尚在场上的护卫，再生成下一波普通敌机
     defense=player.capacity();
     alertMs=0;
@@ -469,6 +528,7 @@ void defeatEnemy(int index) {
     if(guard) ++guardKills; else ++kills;
     bool elite = e.kind == Kind::Elite;
     if (elite) eliteKills++;
+    earnings.add(career,guard ? 2 : elite ? 12 : 4);
     audio.play(Sound::Explode);
     explode(x, y, elite ? 38 : 22);
     player.onKill();
@@ -523,7 +583,7 @@ void update(DWORD elapsed) {
     art::engine.update(elapsed);
     art::shield.update(elapsed);
     if (scrollStars) skyMs += elapsed;
-    if (scene == Scene::Menu || scene == Scene::Hangar || scene == Scene::Settings || scene == Scene::Ranking) return;
+    if (scene == Scene::Menu || scene == Scene::Shop || scene == Scene::Hangar || scene == Scene::Settings || scene == Scene::Ranking) return;
     int ms = static_cast<int>(elapsed);
     updateSparks(ms);
     if (scene == Scene::BossDemo) {
@@ -605,6 +665,7 @@ void drawEnemyBullets(HDC dc) {
 
 void draw(HDC dc) {
     background(dc,scene==Scene::Menu);
+    if(scene==Scene::Shop){drawShop(dc);return;}
     if(scene==Scene::Hangar){ drawHangar(dc); return; }
     if (scene == Scene::BossDemo) {
         boss->draw(dc);
@@ -650,7 +711,7 @@ void draw(HDC dc) {
     box(dc,0,0,WIDTH,29,RGB(8,18,38));
     box(dc,0,28,WIDTH,1,RGB(39,71,103));
     label(dc, 14, 10, L"得分 " + std::to_wstring(score));
-    label(dc, 138, 10, L"最高 " + std::to_wstring(bestScore));
+    label(dc, 138, 10, std::wstring(mode().name)+L"  金币 +"+std::to_wstring(earnings.total));
     label(dc, 270, 10, L"击落 " + std::to_wstring(kills));
     label(dc, WIDTH-365, 10, L"移速 " + std::to_wstring(player.speed(score)));
     label(dc, WIDTH-292, 10, L"齐射 " + std::to_wstring(player.shotCount()));
@@ -692,8 +753,9 @@ void gameTick(DWORD ms){
 
 int main() {
     if(!art::load())
-        MessageBoxW(nullptr,L"图片缺失或格式不正确。请检查游戏目录中的 assets 文件夹。部分图形将使用简化外观。",L"飞机大战 V2.6",MB_OK|MB_ICONWARNING);
+        MessageBoxW(nullptr,L"图片缺失或格式不正确。请检查游戏目录中的 assets 文件夹。部分图形将使用简化外观。",L"飞机大战 V2.7",MB_OK|MB_ICONWARNING);
     loadRecord();
+    career.load(recordPath.substr(0,recordPath.find_last_of(L"\\")+1)+L"progress.txt");
     audio.load(art::folder()+L"audio\\", recordPath.substr(0,recordPath.find_last_of(L"\\")+1)+L"volume.txt");
     audio.open();
     loadRanking();

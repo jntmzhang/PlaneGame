@@ -65,6 +65,15 @@ public:
             skill->reset();
         }
     }
+    // 仅正式出击调用。基础属性、机型被动已经由 reset 恢复。
+    void applyCareer(int rank,const std::array<int,3>& boost) {
+        damage=1+boost[0];
+        rate=1+boost[1];
+        lives=std::min(MAX_LIVES,craft->lives+boost[2]);
+        int percent=100-5*(rank-1);
+        for(Skill* skill:skills())
+            skill->cooldownMs=skill->cooldownMs*percent/100;
+    }
     void resize(int w,int h) {
         x = MulDiv(x,w,WIDTH);
         y = MulDiv(y,h,HEIGHT);

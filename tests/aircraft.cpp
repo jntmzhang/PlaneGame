@@ -15,6 +15,8 @@ int main(){
     onKey(VK_RETURN); assert(scene==Scene::Hangar);
     onKey(VK_LEFT); assert(preview->model==Model::Aurora);
     onKey(VK_ESCAPE); assert(scene==Scene::Menu && !preview);
+    career.earn(2000);
+    for(int i=1;i<MODEL_COUNT;i++) assert(career.buy(i)==Purchase::Success);
     int hp[]={3,3,4,3,2,2}, speeds[]={6,8,5,6,7,6}, weapons[]={0,1,0,4,2,3};
     for(int i=0;i<MODEL_COUNT;++i){
         scene=Scene::Menu;onKey(VK_RETURN);onKey('1'+i);onKey(VK_RETURN);

@@ -93,6 +93,7 @@ public:
     int posY() const { return y; }
     int rank() const { return level; }
     int health() const { return hp; }
+    void scaleHealth(int percent){ hp=maxHp=maxHp*percent/100; }
     int maximum() const { return maxHp; }
     bool active() const { return hp>0; }
     int points() const { return 1000*level; }
