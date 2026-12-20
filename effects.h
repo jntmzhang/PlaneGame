@@ -36,9 +36,9 @@ inline void fighter(HDC dc,int x,int y,int s,COLORREF accent,int model=0) {
         box(dc,x+side*2*s-s/2,y+11*s,s,s*(1+int(skyMs/90%2)),RGB(117,234,255));
 }
 
-inline void background(HDC dc,bool menu=false) {
+inline void background(HDC dc,bool menu=false,int sector=-1) {
     box(dc,0,0,WIDTH,HEIGHT,RGB(4,10,26));
-    art::orbit.draw(dc,0,0,WIDTH,HEIGHT,0,menu ? 255 : 98);
+    if(sector<0 || !art::sectors.draw(dc,0,0,WIDTH,HEIGHT,sector,156)) art::orbit.draw(dc,0,0,WIDTH,HEIGHT,0,menu ? 255 : 98);
     const COLORREF colors[] = {RGB(43,64,100), RGB(78,113,157), RGB(153,202,239)};
     for (int i = 0; i < WIDTH * HEIGHT / 2450; i++) {
         unsigned seed = (i+1) * 2654435761u;

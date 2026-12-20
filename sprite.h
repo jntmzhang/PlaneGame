@@ -93,7 +93,7 @@ public:
 
 // 在 main 入口初始化一次。所有 Sprite 都比引用它们的动画活得久。
 namespace art {
-inline Sprite hitEnemy,hitBoss,fleet,falcon, launch, squadron, commanders, burst, plume, barrier, icons, bolts, beams, orbit;
+inline Sprite sectors,hitEnemy,hitBoss,fleet,falcon, launch, squadron, commanders, burst, plume, barrier, icons, bolts, beams, orbit;
 inline Animation engine(plume,75,true), shield(barrier,75,true);
 inline std::wstring folder() {
     wchar_t path[MAX_PATH]={};
@@ -119,6 +119,7 @@ inline bool load(const std::wstring& dir=folder()) {
     ok &= icons.load(dir+L"icons.png",9);
     ok &= bolts.load(dir+L"bolts.png",7);
     ok &= beams.load(dir+L"beams.png",2);
+    ok &= sectors.load(dir+L"sectors.png",5);
     ok &= orbit.load(dir+L"orbit.png");
     Gdiplus::GdiplusShutdown(token); // 此时只保留 GDI 位图
     return ok;

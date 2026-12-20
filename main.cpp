@@ -1,5 +1,6 @@
 #include "sound.h"
-#include "progress.h"
+#include "stage.h"
+StageManager stages;
 Progress career;
 Earnings earnings;
 int difficulty=1;
@@ -56,7 +57,7 @@ void loadRecord() {
 
 void addScore(int points) {
     score += points;
-    if (score <= bestScore) return;
+    if (stages.active() || score <= bestScore) return;
     bestScore = score;
     FILE* file = _wfopen(recordPath.c_str(), L"w");
     saveFailed = !file;
@@ -66,7 +67,7 @@ void addScore(int points) {
     }
 }
 // 一个时刻只显示一个场景。暂停时记住上一个场景。
-enum class Scene { Menu, Shop, Hangar, Demo, BossDemo, Ranking, Settings, Countdown, Playing, Warning, Upgrade, Paused, Result };
+enum class Scene { Menu, Map, Clear, Shop, Hangar, Demo, BossDemo, Ranking, Settings, Countdown, Playing, Warning, Upgrade, Paused, Result };
 Scene scene = Scene::Menu, beforePause;
 bool settingsFromPause=false;
 std::unique_ptr<Aircraft> preview;
@@ -141,6 +142,7 @@ void finishGame() {
     audio.stopEffects();
     audio.play(Sound::Defeat);
     scene = Scene::Result;
+    if(stages.active())return;
     ranking.push_back(score);
     std::sort(ranking.rbegin(), ranking.rend());
     if (ranking.size() > 10) ranking.resize(10);
@@ -172,6 +174,7 @@ void resizeField(int w, int h) {
     };
     for (auto& b : blasts) movePoint(b.x,b.y);
     for (auto& p : sparks) { p.x *= double(w)/WIDTH; p.y *= double(h)/HEIGHT; }
+    stages.resize(w,h);
     player.resize(w,h);
     if (boss) boss->resize(w,h);
     for (auto& b : bullets) b.resize(w,h);
@@ -227,23 +230,29 @@ void newEnemy(int index,bool guard=false) {
     if(guard){
         Kind pool[]={Kind::Fighter,Kind::Scout,Kind::Tracker};
         enemies[index]=makeEnemy(pool[rand()%3],lane,hp);
-    } else enemies[index] = makeEnemy(chooseKind(index), lane, hp);
+    } else enemies[index] = makeEnemy(stages.active()?stages.current().spawn(nextEnemyId):chooseKind(index), lane, hp);
 }
 
-void restart() {
+void restart(bool carry=false) {
+    stages.reset();
     audio.stopEffects();
     audio.play(Sound::Tick);
     if(preview){
         player.deploy(preview->model);
         preview.reset();
-    } else player.reset();
+    } else if(!carry) player.reset();
     earnings={};
-    player.applyCareer(career.get().rank[int(player.aircraft().model)],career.get().boost);
+    if(!carry) player.applyCareer(career.get().rank[int(player.aircraft().model)],career.get().boost);
     defense=player.capacity();
     escaped=breaches=alertMs=guardKills=guardMs=0;
     lostLife=false;
     bullets.clear();
-    items.clear();
+    if(carry && !items.empty()){
+        auto drop=items.back().kind(); // 首领的保底道具最后加入
+        player.regroup();
+        items.clear();
+        items.emplace_back(player.posX(),player.posY()-65,drop);
+    } else items.clear();
     rewards.clear();
     enemyBullets.clear();
     boss = {};
@@ -259,6 +268,13 @@ void restart() {
     enemyId[0] = nextEnemyId = 1;
     enemies[0] = makeEnemy(Kind::Fighter, 3, 1);
     enemies[0]->setStartY(60);
+    if(stages.active()){
+        while(enemyCount<stages.current().formation){
+            newEnemy(enemyCount);
+            enemies[enemyCount]->setStartY(-35-48*enemyCount);
+            ++enemyCount;
+        }
+    }
 }
 
 void resetDemo() {
@@ -284,10 +300,27 @@ void leaveSettings(){
 
 void onKey(int keyCode) {
     if(keyCode=='M'){ audio.toggleMute(); return; }
+    if(scene==Scene::Map){
+        int& i=stages.selection;
+        if(keyCode==VK_ESCAPE){scene=Scene::Menu;stages.endless();return;}
+        if(keyCode==VK_LEFT || keyCode=='A')i=(i+4)%5;
+        if(keyCode==VK_RIGHT || keyCode=='D')i=(i+1)%5;
+        if(keyCode>='1' && keyCode<='5')i=keyCode-'1';
+        if(keyCode==VK_RETURN && stages.start(i,career.get())) enterHangar();
+        audio.play(Sound::Click);return;
+    }
+    if(scene==Scene::Clear){
+        if(keyCode==VK_ESCAPE || keyCode=='G' || (keyCode==VK_RETURN && stages.finalMap())){
+            scene=Scene::Map;return;
+        }
+        if(keyCode=='R')restart();
+        else if(keyCode==VK_RETURN)scene=Scene::Upgrade;
+        return;
+    }
     if(scene==Scene::Shop){shopKey(keyCode);return;}
     if(scene==Scene::Hangar){
         int i=int(preview->model);
-        if(keyCode==VK_ESCAPE){ scene=Scene::Menu; preview.reset(); return; }
+        if(keyCode==VK_ESCAPE){ scene=stages.active()?Scene::Map:Scene::Menu; preview.reset(); return; }
         if(keyCode=='T' || (keyCode==VK_RETURN && !career.get().rank[i])){shop(i);return;}
         if(keyCode==VK_UP || keyCode=='W' || keyCode==VK_DOWN || keyCode=='S'){
             difficulty=(difficulty+((keyCode==VK_UP || keyCode=='W') ? 3 : 1))%4;
@@ -341,7 +374,8 @@ void onKey(int keyCode) {
         }
         if (keyCode == VK_RETURN && player.learn(offers[choice])) {
             audio.play(Sound::Upgrade);
-            scene = Scene::Playing;
+            if(stages.active() && stages.next(career.get())) restart(true);
+            else scene = Scene::Playing;
         }
         return;
     }
@@ -376,7 +410,7 @@ void onKey(int keyCode) {
         return;
     }
     if (scene == Scene::Menu || scene == Scene::Settings) {
-        int count = scene == Scene::Menu ? 5 : 6;
+        int count = 6;
         int dir=(keyCode==VK_RIGHT || keyCode=='D')-(keyCode==VK_LEFT || keyCode=='A');
         if(scene==Scene::Settings && selected<3 && dir){
             audio.adjust(selected,5*dir);
@@ -389,8 +423,9 @@ void onKey(int keyCode) {
         if (keyCode == VK_DOWN || keyCode == 'S') selected = (selected + 1) % count;
         if (keyCode == VK_RETURN) {
             if (scene == Scene::Menu) {
-                if (selected == 0) enterHangar();
-                else if (selected == 1) scene = Scene::Ranking;
+                if (selected == 0){ stages.endless(); enterHangar(); }
+                else if(selected==1) scene=Scene::Map;
+                else if(selected==4) scene=Scene::Ranking;
                 else if (selected == 2) scene = Scene::Settings;
                 else if(selected==3) shop(career.get().last);
                 else PostQuitMessage(0);
@@ -411,6 +446,7 @@ void onKey(int keyCode) {
     if (keyCode == VK_ESCAPE) {
         if (scene == Scene::Ranking || scene == Scene::Result) {
             scene = Scene::Menu;
+            stages.endless();
             selected = 0;
         } else PostQuitMessage(0);
     }
@@ -425,6 +461,7 @@ void removeExpired(std::vector<T>& objects) {
 
 void hitPlayer() {
     if (!player.takeHit()) return;
+    ++stages.losses;
     audio.play(Sound::Hurt);
     explode(player.posX(),player.posY(),24);
     if (player.lifeCount() == 0) finishGame();
@@ -442,7 +479,7 @@ void startBoss() {
     guardMs=3000;
     scene = Scene::Warning;
     remainingMs = 2000;
-    boss = makeBoss(kills/BOSS_INTERVAL);
+    boss = makeBoss(stages.active()?stages.current().rank:kills/BOSS_INTERVAL);
     boss->scaleHealth(mode().hp);
     enemyCount = 0;
     enemyBullets.clear();
@@ -467,6 +504,12 @@ void defeatBoss() {
     // 每次击败 Boss 只抽一次，绘制和切换选项都不会重抽。
     offers = drawOffers(player.upgrades(),offerRng);
     choice = 0;
+    if(stages.active()){
+        stages.clear(career,earnings,escaped);
+        scene=Scene::Clear;
+        audio.play(Sound::Upgrade);
+        return;
+    }
     scene = Scene::Upgrade;
     // 分批从上方进入，给玩家留出接道具的时间。
     for (int i = 0; i < MAX_ENEMIES; i++) {
@@ -505,6 +548,7 @@ void enemyEscaped(){
     if(!lostLife){ audio.play(Sound::Tick); return; }
     ++breaches;
     defense=player.capacity();
+    ++stages.losses;
     player.breach();
     audio.play(Sound::Hurt);
     if(player.lifeCount()==0) finishGame();
@@ -536,7 +580,7 @@ void defeatEnemy(int index) {
     addScore(points);
     rewards.push_back({x, std::max(80,y), points, 40});
     Item::drop(items,x,y,player,e.kind == Kind::Transport);
-    if (!guard && kills % BOSS_INTERVAL == 0) startBoss();
+    if (!guard && (stages.active() ? kills>=stages.current().goal : kills % BOSS_INTERVAL == 0)) startBoss();
     else removeEnemy(index);
 }
 
@@ -580,6 +624,8 @@ void updateGuards(int ms){
 // elapsed 是距离上次刷新经过的毫秒数。
 void update(DWORD elapsed) {
     if (scene == Scene::Paused || scene == Scene::Upgrade || settingsFromPause) return;
+    if(scene==Scene::Clear){stages.animation=std::min(1000,stages.animation+int(elapsed));updateSparks(int(elapsed));return;}
+    if(scene==Scene::Map)return;
     art::engine.update(elapsed);
     art::shield.update(elapsed);
     if (scrollStars) skyMs += elapsed;
@@ -615,6 +661,8 @@ void update(DWORD elapsed) {
     alertMs=std::max(0,alertMs-ms);
     survivalMs += elapsed;
     player.update(ms,score);
+    if(stages.update(ms,player.posX(),player.posY()))hitPlayer();
+    if(scene==Scene::Result)return;
 
     // 拾取在射击之前，本帧捡到的升级可立即用于下一轮齐射。
     for (auto& r : rewards) { r.y--; r.frames--; }
@@ -623,7 +671,7 @@ void update(DWORD elapsed) {
     for (auto& item : items) if(item.update(player)) audio.play(Sound::Pickup);
     removeExpired(items);
     size_t before=bullets.size();
-    player.fire(bullets);
+    if(!stages.jammed())player.fire(bullets);
     if(bullets.size()>before){
         static constexpr Sound shots[]={Sound::Gun,Sound::Shotgun,Sound::Missile,Sound::Beam,Sound::Rail};
         audio.play(shots[player.weapons().selected()]);
@@ -664,7 +712,9 @@ void drawEnemyBullets(HDC dc) {
 #include "screens.h"
 
 void draw(HDC dc) {
-    background(dc,scene==Scene::Menu);
+    background(dc,scene==Scene::Menu,stages.number()-1);
+    if(scene==Scene::Map){drawMap(dc);return;}
+    if(scene==Scene::Clear){drawSparks(dc);drawClear(dc);return;}
     if(scene==Scene::Shop){drawShop(dc);return;}
     if(scene==Scene::Hangar){ drawHangar(dc); return; }
     if (scene == Scene::BossDemo) {
@@ -694,7 +744,8 @@ void draw(HDC dc) {
     if (scene == Scene::Result) { drawSparks(dc); drawResult(dc); return; }
     bool showBattle = scene == Scene::Playing || (scene == Scene::Paused && beforePause == Scene::Playing);
     if (showBattle) {
-        player.drawWeapon(dc);
+        stages.draw(dc);
+        if(!stages.jammed())player.drawWeapon(dc);
         player.drawSkills(dc);
         if (bossActive()) boss->draw(dc);
     }
@@ -712,7 +763,7 @@ void draw(HDC dc) {
     box(dc,0,28,WIDTH,1,RGB(39,71,103));
     label(dc, 14, 10, L"得分 " + std::to_wstring(score));
     label(dc, 138, 10, std::wstring(mode().name)+L"  金币 +"+std::to_wstring(earnings.total));
-    label(dc, 270, 10, L"击落 " + std::to_wstring(kills));
+    label(dc, 270, 10, stages.active()?L"关"+std::to_wstring(stages.number())+L" "+std::to_wstring(kills)+L"/"+std::to_wstring(stages.current().goal):L"击落 " + std::to_wstring(kills));
     label(dc, WIDTH-365, 10, L"移速 " + std::to_wstring(player.speed(score)));
     label(dc, WIDTH-292, 10, L"齐射 " + std::to_wstring(player.shotCount()));
     label(dc, WIDTH-219, 10, L"伤害 " + std::to_wstring(player.bulletPower()));
@@ -738,6 +789,8 @@ void draw(HDC dc) {
 
 Music sceneMusic(){
     if(scene==Scene::Result) return Music::Silent;
+    if(stages.active() && (scene==Scene::Countdown || scene==Scene::Playing || scene==Scene::Paused || scene==Scene::Clear || scene==Scene::Upgrade || settingsFromPause) && !bossActive())
+        return Music(int(Music::Sector1)+stages.number()-1);
     if(scene==Scene::BossDemo || scene==Scene::Warning) return Music::Boss;
     if(scene==Scene::Playing || scene==Scene::Paused || settingsFromPause)
         return bossActive() ? Music::Boss : Music::Flight;
@@ -753,7 +806,7 @@ void gameTick(DWORD ms){
 
 int main() {
     if(!art::load())
-        MessageBoxW(nullptr,L"图片缺失或格式不正确。请检查游戏目录中的 assets 文件夹。部分图形将使用简化外观。",L"飞机大战 V2.7",MB_OK|MB_ICONWARNING);
+        MessageBoxW(nullptr,L"图片缺失或格式不正确。请检查游戏目录中的 assets 文件夹。部分图形将使用简化外观。",L"飞机大战 V2.8",MB_OK|MB_ICONWARNING);
     loadRecord();
     career.load(recordPath.substr(0,recordPath.find_last_of(L"\\")+1)+L"progress.txt");
     audio.load(art::folder()+L"audio\\", recordPath.substr(0,recordPath.find_last_of(L"\\")+1)+L"volume.txt");

@@ -78,6 +78,7 @@ public:
         x = MulDiv(x,w,WIDTH);
         y = MulDiv(y,h,HEIGHT);
     }
+    void regroup(){ x=WIDTH/2; y=HEIGHT-98; }
     void prepareBoss() { y = std::max(y,210); }
     void moveDemo(int direction) {
         x = std::clamp(x + 6*direction,20,WIDTH-20);

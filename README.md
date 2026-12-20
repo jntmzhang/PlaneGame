@@ -1,8 +1,8 @@
-# 飞机大战 V2.7 · C++ 入门版
+# 飞机大战 V2.8 · C++ 入门版
 
 用 C++17 和 Windows GDI 开发的纵向射击游戏。包含六种战机、五种主武器、Boss 阶段战和三选一强化。
 
-![出击机库](V2.7-难度.png)
+![远征航线](V2.8-航线.png)
 
 ## 从源码运行
 
@@ -14,6 +14,12 @@ g++ -std=c++17 -O2 main.cpp -o PlaneGame.exe -mwindows -lgdi32 -lgdiplus -lmsimg
 ```
 
 也可以用 VS Code 打开项目文件夹，安装 C/C++ 扩展，将 .vscode/launch.json 中的 miDebuggerPath 改为本机的 gdb.exe 路径，按 F5 编译调试。请保留与程序同目录的 assets 文件夹。
+
+## V2.8 无尽生存与剧情闯关
+
+主菜单选择无尽生存可继续挑战原有排行榜。剧情闯关用左右键或数字 1～5 选地图，Enter 进入机库。打败首领保存星级，按 Enter 三选一后带着强化继续。R 重玩当前关，Esc 从通关页返回地图。两个模式共享金币、战机和永久强化。旧存档首次保存后升级为 PlaneGame2 格式。
+
+[Stage 和 StageManager 详解](V2.8-关卡与地图.md) · [地图](V2.8-航线.png) · [陨石带](V2.8-陨石带.png) · [结算](V2.8-通关.png)
 
 ## V2.7 金币、补给商店和难度
 

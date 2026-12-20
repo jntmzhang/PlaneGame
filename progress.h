@@ -31,6 +31,7 @@ constexpr int MAX_RANK=5;
 
 // 商店商品编号 0～5 对应战机，之后为所有机型通用的永久强化。
 struct ProfileData {
+    std::array<int,5> stars{};
     int gold=200, mode=1, last=0;
     std::array<int,MODEL_COUNT> rank{1}; // 0 未解锁，1～5 已拥有
     std::array<int,3> boost{};
@@ -45,6 +46,7 @@ struct ProfileData {
     }
     bool valid() const {
         if(gold<0 || mode<0 || mode>=4 || last<0 || last>=MODEL_COUNT || !rank[0] || !rank[last]) return false;
+        for(int i=0;i<5;i++) if(stars[i]<0 || stars[i]>3 || (i && stars[i] && !stars[i-1]))return false;
         for(int lv:rank) if(lv<0 || lv>MAX_RANK) return false;
         for(size_t i=0;i<boost.size();++i)
             if(boost[i]<0 || boost[i]>upgradesForSale[i].maximum) return false;
@@ -76,7 +78,9 @@ public:
         in>>magic>>next.gold>>next.mode>>next.last;
         for(int& x:next.rank) in>>x;
         for(int& x:next.boost) in>>x;
-        if(bad || !in || magic!="PlaneGame1" || !next.valid() || (in>>extra)){
+        if(magic=="PlaneGame2") for(int& x:next.stars) in>>x;
+        else if(magic!="PlaneGame1")bad=true;
+        if(bad || !in || !next.valid() || (in>>extra)){
             corrupt=true; return; // 不覆盖有问题的旧档
         }
         data=next;
@@ -88,9 +92,10 @@ public:
         FILE* f=_wfopen(temp.c_str(),L"wb");
         failed=true;
         if(!f) return false;
-        fprintf(f,"PlaneGame1 %d %d %d\n",data.gold,data.mode,data.last);
+        fprintf(f,"PlaneGame2 %d %d %d\n",data.gold,data.mode,data.last);
         for(int x:data.rank) fprintf(f,"%d ",x);
         for(int x:data.boost) fprintf(f,"%d ",x);
+        for(int x:data.stars) fprintf(f,"%d ",x);
         bool ok=!ferror(f);
         if(fclose(f)!=0) ok=false;
         if(ok && MoveFileExW(temp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))
@@ -115,6 +120,7 @@ public:
         save();
         return true;
     }
+    void recordStars(int i,int value){ data.stars.at(i)=std::max(data.stars.at(i),value); }
     void earn(int coins){
         data.gold=int(std::min(2000000000LL,static_cast<long long>(data.gold)+coins));
         save();

@@ -29,6 +29,44 @@ void menuRow(HDC dc, int i, int y, const std::wstring& title) {
     centerText(dc, y+7, 20, active ? RGB(7,26,47) : white, title);
 }
 
+std::wstring starLine(int n){return std::wstring(n,L'★')+std::wstring(3-n,L'☆');}
+void drawMap(HDC dc){
+    int cx=WIDTH/2,cy=HEIGHT/2,k=stages.selection;
+    auto& a=stages.at(k);
+    auto& stars=career.get().stars;
+    bool open=!k || stars[k-1];
+    centerText(dc,-289,30,white,L"远征航线");
+    centerText(dc,-237,16,muted,L"沿求救信号追击敌舰，夺回深空要塞");
+    for(int i=0;i<5;i++){
+        int x=(i-2)*133;
+        bool unlocked=!i || stars[i-1];
+        COLORREF ink=i==k?cyan:unlocked?white:muted;
+        box(dc,cx+x-61,cy-184,122,183,i==k?cyan:RGB(39,65,93));
+        box(dc,cx+x-59,cy-182,118,179,RGB(8,21,42));
+        art::sectors.draw(dc,cx+x-57,cy-180,114,103,i,unlocked?255:145);
+        centerText(dc,-174,15,white,L"0"+std::to_wstring(i+1),x-36);
+        centerText(dc,-68,17,ink,stages.at(i).name,x);
+        centerText(dc,-36,16,stars[i]?amber:muted,unlocked?starLine(stars[i]):L"未解锁",x);
+    }
+    centerText(dc,24,19,white,a.story);
+    centerText(dc,67,17,cyan,a.hint);
+    centerText(dc,109,16,amber,L"击落 "+std::to_wstring(a.goal)+L" 架后挑战首领     通关基础奖励 "+std::to_wstring(a.prize)+L" 金币");
+    centerText(dc,156,15,muted,L"通关、零漏敌、零损命各一星    /    后两星每颗额外 10 金币");
+    centerText(dc,202,18,open?cyan:amber,open?L"Enter 选择战机":L"先通关上一张地图");
+    centerText(dc,254,15,white,L"← → 或 1 – 5 选择地图      Esc 主菜单");
+}
+void drawClear(HDC dc){
+    panel(dc,550,450,cyan);
+    centerText(dc,-191,30,white,stages.finalMap()?L"全线通关":L"区域已夺回");
+    centerText(dc,-137,20,cyan,stages.current().name);
+    centerText(dc,-100,44,amber,starLine(std::min(stages.stars,1+stages.animation/240)));
+    centerText(dc,-23,17,white,L"得分 "+std::to_wstring(score)+L"     漏敌 "+std::to_wstring(escaped)+L"     损命 "+std::to_wstring(stages.losses));
+    centerText(dc,21,18,amber,L"本关金币 +"+std::to_wstring(earnings.total)+L"    含通关奖励 "+std::to_wstring(stages.award));
+    centerText(dc,67,16,muted,career.error()?L"保存失败，本次进度仅在当前游戏有效":stages.finalMap()?L"核心母舰已摧毁，外环通信恢复。":L"连战保留生命、武器和强化，重玩则重新起步");
+    centerText(dc,120,19,cyan,stages.finalMap()?L"Enter 返回地图":L"Enter 选择强化并前往下一关");
+    centerText(dc,172,15,white,L"R 重玩本关     Esc 返回地图");
+}
+
 void drawShop(HDC dc){
     auto& p=career.get();
     int cx=WIDTH/2,cy=HEIGHT/2;
@@ -66,7 +104,7 @@ void drawHangar(HDC dc){
     int cx=WIDTH/2,cy=HEIGHT/2,index=int(a.model);
     const COLORREF accents[]={cyan,RGB(69,248,197),amber,RGB(255,105,128),RGB(179,242,86),RGB(206,150,255)};
     COLORREF color=accents[index];
-    centerText(dc,-285,31,white,L"出击机库");
+    centerText(dc,-285,31,white,stages.active()?stages.current().name:L"无尽生存");
     centerText(dc,-239,15,muted,L"金币  "+std::to_wstring(career.get().gold)+L"      /      "+(career.get().rank[index] ? L"Lv."+std::to_wstring(career.get().rank[index]) : L"解锁需 "+std::to_wstring(unlockPrice[index])+L" 金币")+L"      /      T 补给商店");
     box(dc,cx-319,cy-195,638,246,RGB(10,25,49));
     box(dc,cx-319,cy-195,638,3,color);
@@ -111,18 +149,18 @@ void drawMenu(HDC dc) {
             fighter(dc,cx+150,cy-40,6,cyan);
         int left=cx-302;
         for(int i=0;i<3;i++) box(dc,left+12*i,cy-247,7,14,i==2 ? amber : cyan);
-        centerText(dc,-251,15,cyan,L"O R B I T A L    /    V 2.7",-169);
+        centerText(dc,-251,15,cyan,L"O R B I T A L    /    V 2.8",-169);
         centerText(dc,-211,60,RGB(18,92,146),L"飞机大战",-184);
         centerText(dc,-216,60,white,L"飞机大战",-184);
         centerText(dc,-126,16,amber,L"最高 "+std::to_wstring(bestScore)+L"    金币 "+std::to_wstring(career.get().gold),-183);
         if(career.error())centerText(dc,-98,14,amber,L"进度无法保存，请检查存档",-183);
-        const wchar_t* options[]={L"出击机库",L"排行榜",L"设置",L"补给商店",L"退出游戏"};
-        for(int i=0;i<5;i++) {
+        const wchar_t* options[]={L"无尽生存",L"剧情闯关",L"设置",L"补给商店",L"排行榜",L"退出游戏"};
+        for(int i=0;i<6;i++) {
             bool focus=selected==i;
-            int y=-68+51*i;
+            int y=-73+45*i;
             COLORREF ink=focus ? RGB(5,25,52) : white;
-            box(dc,left,cy+y,235,45,focus ? cyan : RGB(15,34,62));
-            box(dc,left,cy+y,3,45,focus ? white : RGB(43,97,141));
+            box(dc,left,cy+y,235,41,focus ? cyan : RGB(15,34,62));
+            box(dc,left,cy+y,3,41,focus ? white : RGB(43,97,141));
             centerText(dc,y+11,15,focus ? ink : muted,L"0"+std::to_wstring(i+1),-276);
             centerText(dc,y+7,20,ink,options[i],-187);
             if(focus) centerText(dc,y+6,21,ink,L"›",-91);
@@ -191,7 +229,7 @@ void drawChoices(HDC dc) {
     centerText(dc,-239,17,amber,boss->name()+L"  Lv." + std::to_wstring(boss->rank()) +
                L"  已击破     +" + std::to_wstring(boss->points()) + L" 分");
     centerText(dc,-203,34,white,L"选择一项强化");
-    centerText(dc,-148,16,muted,L"本局持续生效    ·    原有技能包仍可拾取");
+    centerText(dc,-148,16,muted,stages.active()?L"强化将保留至本次远征结束":L"本局持续生效    ·    原有技能包仍可拾取");
     for (int i=0; i<3; i++) {
         Perk p = offers[i];
         const auto& card = info(p);
@@ -238,7 +276,12 @@ void drawPause(HDC dc) {
 void drawOverlay(HDC dc) {
     if (scene == Scene::Countdown) {
         centerText(dc,66,16,white,L"WASD / 方向键移动    自动开火    P 暂停    F11 全屏");
-        centerText(dc,-80,20,cyan,std::wstring(player.aircraft().name)+L"  ·  准备起飞");
+        if(stages.active()){
+            int span=std::min(220,(3000-remainingMs)/3);
+            box(dc,WIDTH/2-span,HEIGHT/2-97,span*2,2,cyan);
+            centerText(dc,106,17,amber,stages.current().hint);
+        }
+        centerText(dc,-80,20,cyan,stages.active()?stages.current().name:std::wstring(player.aircraft().name)+L"  ·  准备起飞");
         centerText(dc,-46,76,white,std::to_wstring((remainingMs+999)/1000));
     } else if (scene == Scene::Paused) {
         drawPause(dc);
@@ -255,7 +298,7 @@ void drawResult(HDC dc) {
     panel(dc,440,436,cyan);
     centerText(dc,-188,27,white,std::wstring(player.aircraft().name)+L"    /    战斗结算");
     centerText(dc,-137,46,amber,std::to_wstring(score));
-    centerText(dc,-66,16,cyan,score > previousBest ? L"刷新历史最高分！" :
+    centerText(dc,-66,16,cyan,stages.active()?std::wstring(stages.current().name)+L"    挑战失败":score > previousBest ? L"刷新历史最高分！" :
                L"历史最高分    " + std::to_wstring(bestScore));
     auto seconds = survivalMs/1000;
     centerText(dc,-14,18,white,L"存活时间    " + std::to_wstring(seconds/60) +

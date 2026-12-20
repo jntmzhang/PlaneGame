@@ -63,6 +63,7 @@ function music(name,bpm,roots,mode){
   }
   save(name,.72);
 }
+if (!process.argv.includes('--stages')) {
 music('menu',90,[[38,3],[34,4],[41,4],[36,4],[38,3],[34,4],[36,4],[33,4]],0);
 music('flight',128,[[40,3],[36,4],[43,4],[38,4],[40,3],[36,4],[33,3],[35,4]],1);
 music('boss',150,[[33,3],[33,3],[34,4],[31,4],[33,3],[29,4],[34,4],[28,4]],2);
@@ -95,3 +96,12 @@ for(const [name,notes,step] of [
  const len=name==='click'?.095:name==='defeat'?.53:.24;
  fx(name,step*(notes.length-1)+len,()=>notes.forEach((n,i)=>tone(i*step,len,n,1,'bell')),name==='click'?.28:.48);
 }
+}
+const scores=[
+ [108,[38,34,41,36,38,41,36,33]],
+ [126,[40,38,35,36,40,43,38,35]],
+ [96,[42,38,45,40,35,38,40,37]],
+ [144,[36,36,32,34,39,34,32,31]],
+ [160,[35,31,36,33,35,33,31,30]]
+];
+scores.forEach(([tempo,notes],i)=>music('sector'+(i+1),tempo,notes.map((n,j)=>[n,j%4===0?3:4]),[1,2,0,1,2][i]));
