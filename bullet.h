@@ -7,7 +7,19 @@
 
 struct Target { int x,y,id; };
 using Targets = std::vector<Target>;
-enum class Shot { Round, Pellet, Missile, Ray, Rail };
+// 仅当帧使用返回值，不跨帧保存容器元素的指针。Boss 本体 ID 为 0。
+inline const Target* droneTarget(const Targets& targets,double x,double y) {
+    const Target* best=nullptr;
+    double distance=0;
+    for(const auto& t:targets){
+        if(t.y<0 || t.y>=HEIGHT || t.x<0 || t.x>=WIDTH)continue;
+        if(t.id==0)return &t;
+        double dx=t.x-x,dy=t.y-y,d=dx*dx+dy*dy;
+        if(!best || d<distance){distance=d;best=&t;}
+    }
+    return best;
+}
+enum class Shot { Round, Pellet, Missile, Ray, Rail, Seeker };
 
 // 武器负责创建，弹体自己保存弹道与命中记录。切枪不会改变已经发射的子弹。
 class Bullet {
@@ -42,11 +54,17 @@ public:
           limit((kind==Shot::Rail ? 3 : 1)+int(pierce)),critical(critical),kind(kind) {}
     void update(const Targets& targets = {}) {
         age++;
+        if(kind==Shot::Seeker){
+            if(auto t=droneTarget(targets,x,y)){
+                double dx=t->x-x,dy=t->y-y,scale=10/std::max(10.,std::hypot(dx,dy));
+                vx=dx*scale;vy=dy*scale;
+            }
+        }
         if (kind==Shot::Missile) steer(targets);
         if (kind!=Shot::Ray) { x+=vx; y+=vy; }
     }
     bool expired() const {
-        return y<0 || x<0 || x>=WIDTH || (kind==Shot::Ray ? age>1 : hits>=limit)
+        return ((kind==Shot::Seeker || kind==Shot::Round) && age>180) || y>=HEIGHT || y<0 || x<0 || x>=WIDTH || (kind==Shot::Ray ? age>1 : hits>=limit)
             || (kind==Shot::Pellet && age>42);
     }
     int hit(int cx,int cy,int halfW,int halfH,int target=0) {
@@ -84,6 +102,12 @@ public:
             box(dc,px-3,py-3,7,7,RGB(255,117,42));
             box(dc,px-1,py-2,3,4,core);
             break;
+        case Shot::Seeker:
+            for(int i=1;i<=5;++i)
+                box(dc,int(x-vx*i*.55)-2,int(y-vy*i*.55)-2,5,5,RGB(160-i*20,90-i*12,255-i*22));
+            box(dc,px-4,py-4,9,9,RGB(193,111,255));
+            box(dc,px-2,py-2,5,5,RGB(248,235,255));
+            break;
         case Shot::Missile:
             for(int i=1;i<=6;i++)
                 box(dc,int(x-vx*i*0.6)-1,int(y-vy*i*0.6),3,4,RGB(20,200-i*24,122-i*12));
@@ -110,6 +134,11 @@ public:
     EnemyBullet(double x, double y, double dx, double dy = 6)
         : x(x), y(y), dx(dx), dy(dy) {}
     void trackFor(int frames) { tracking = frames; }
+    bool intercept(int cx,int cy,int radius){
+        if(expired() || std::hypot(x-cx,y-cy)>radius)return false;
+        spent=true;
+        return true;
+    }
     void armBomb(int frames) { fuse = frames; }
     void resize(int w, int h) {
         x *= double(w)/WIDTH;

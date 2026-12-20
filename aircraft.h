@@ -52,7 +52,7 @@ public:
 };
 class Hummingbird final : public Aircraft {
 public:
-    Hummingbird():Aircraft(Model::Hummingbird,L"蜂鸟号",L"召唤型",2,7,'3',L"双翼编队",L"自带两架僚机，每轮各追加一发子弹") {}
+    Hummingbird():Aircraft(Model::Hummingbird,L"蜂鸟号",L"召唤型",2,7,'3',L"双翼编队",L"双翼每轮各追加一发，出动无人机时改为挂炮") {}
     void apply(Tuning& t) const override { t.wings=true; }
 };
 class Aurora final : public Aircraft {

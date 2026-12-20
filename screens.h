@@ -67,6 +67,54 @@ void drawClear(HDC dc){
     centerText(dc,172,15,white,L"R 重玩本关     Esc 返回地图");
 }
 
+void drawDrones(HDC dc){
+    const auto& p=career.get();
+    const auto& fleet=p.fleet;
+    int cx=WIDTH/2,cy=HEIGHT/2,id=droneChoice;
+    panel(dc,676,598,cyan);
+    centerText(dc,-277,28,white,L"无人机编队",-201);
+    centerText(dc,-268,18,amber,L"金币   "+std::to_wstring(p.gold),210);
+    for(int i=0;i<2;++i){
+        int n=fleet.slots[i],x=i?153:-153;
+        box(dc,cx+x-146,cy-222,292,51,RGB(7,21,42));
+        centerText(dc,-207,15,muted,i?L"02":L"01",x-119);
+        if(n>=0)escort::icon(dc,n,cx+x-65,cy-197,1);
+        centerText(dc,-210,19,n<0?muted:escort::colors[n],n<0?L"空闲机位":
+            std::wstring(escort::names[n])+L"     Lv."+std::to_wstring(fleet.levels[n]),x+32);
+    }
+    for(int i=0;i<escort::Count;++i){
+        int y=-154+i*64,lv=fleet.levels[i],price=fleet.cost(i);
+        COLORREF c=escort::colors[i];
+        box(dc,cx-300,cy+y,600,58,id==i?c:RGB(40,63,91));
+        box(dc,cx-296,cy+y+1,595,56,id==i?RGB(22,59,87):RGB(10,25,47));
+        centerText(dc,y+18,16,muted,std::to_wstring(i+1),-273);
+        escort::icon(dc,i,cx-218,cy+y+29,2);
+        centerText(dc,y+13,22,c,escort::names[i],-146);
+        centerText(dc,y+18,16,white,escort::jobs[i],-80);
+        centerText(dc,y+7,15,white,L"Lv."+std::to_wstring(lv)+L" / 5",7);
+        for(int j=0;j<5;++j)box(dc,cx-33+j*16,cy+y+35,13,5,lv>j?c:RGB(55,80,111));
+        centerText(dc,y+18,16,fleet.slotOf(i)<0?muted:c,fleet.slotOf(i)>=0?L"出战":lv?L"待命":L"未拥有",99);
+        centerText(dc,y+18,16,amber,price?(std::wstring(lv?L"升级  ":L"购买  ")+std::to_wstring(price)):L"已满级",218);
+    }
+    static constexpr const wchar_t* desc[]={L"锁定最近目标直射，优先攻击首领",L"拦截战机周围 82 像素内的一枚敌弹",L"恢复 1 条生命，满血时保留治疗",L"发射追踪导弹，优先攻击首领，失去目标后重新锁定"};
+    centerText(dc,118,18,escort::colors[id],desc[id]);
+    auto stat=[&](int lv){
+        int t=escort::interval(id,lv);
+        std::wstring s=std::to_wstring(t)+L" ms";
+        if(id==escort::Gun || id==escort::Rocket)
+            s+=L"  /  伤害 "+std::to_wstring(id==escort::Rocket?lv+3:1+lv/3);
+        return s;
+    };
+    int lv=fleet.levels[id];
+    std::wstring line=lv?L"间隔 "+stat(lv):L"购入后    间隔 "+stat(1);
+    if(lv && lv<escort::MaxLevel)line+=L"    →    "+stat(lv+1);
+    centerText(dc,153,16,white,line);
+    std::wstring msg=notice.empty()?L"新购自动填入空位，最多两架，不重复装备":notice;
+    if(confirming)msg=L"花费 "+std::to_wstring(fleet.cost(id))+L" 金币？    Enter 确认    Esc 取消";
+    centerText(dc,199,17,amber,msg);
+    centerText(dc,251,16,white,L"↑ ↓ 或 1 - 4 选择      Enter 购买 / 升级      空格 出战 / 卸下      Esc 返回");
+}
+
 void drawTech(HDC dc){
     const auto& p=career.get();
     auto lv=p.research;
@@ -151,7 +199,7 @@ void drawHangar(HDC dc){
     const COLORREF accents[]={cyan,RGB(69,248,197),amber,RGB(255,105,128),RGB(179,242,86),RGB(206,150,255)};
     COLORREF color=accents[index];
     centerText(dc,-285,31,white,stages.active()?stages.current().name:L"无尽生存");
-    centerText(dc,-239,15,muted,L"金币  "+std::to_wstring(career.get().gold)+L"      /      "+(career.get().rank[index] ? L"Lv."+std::to_wstring(career.get().rank[index]) : L"解锁需 "+std::to_wstring(unlockPrice[index])+L" 金币")+L"      /      T 补给商店     K 科技树");
+    centerText(dc,-239,15,muted,L"金币  "+std::to_wstring(career.get().gold)+L"      /      "+(career.get().rank[index] ? L"Lv."+std::to_wstring(career.get().rank[index]) : L"解锁需 "+std::to_wstring(unlockPrice[index])+L" 金币")+L"      /      T 补给商店     K 科技树     V 无人机");
     box(dc,cx-319,cy-195,638,246,RGB(10,25,49));
     box(dc,cx-319,cy-195,638,3,color);
     for(int i=0;i<9;i++){
@@ -195,21 +243,21 @@ void drawMenu(HDC dc) {
             fighter(dc,cx+150,cy-40,6,cyan);
         int left=cx-302;
         for(int i=0;i<3;i++) box(dc,left+12*i,cy-247,7,14,i==2 ? amber : cyan);
-        centerText(dc,-251,15,cyan,L"O R B I T A L    /    V 2.9",-169);
+        centerText(dc,-251,15,cyan,L"O R B I T A L    /    V 3.0",-169);
         centerText(dc,-211,60,RGB(18,92,146),L"飞机大战",-184);
         centerText(dc,-216,60,white,L"飞机大战",-184);
         centerText(dc,-126,16,amber,L"最高 "+std::to_wstring(bestScore)+L"    金币 "+std::to_wstring(career.get().gold),-183);
         if(career.error())centerText(dc,-98,14,amber,L"进度无法保存，请检查存档",-183);
-        const wchar_t* options[]={L"无尽生存",L"剧情闯关",L"设置",L"补给商店",L"排行榜",L"永久科技树   K",L"退出游戏"};
-        for(int i=0;i<7;i++) {
+        const wchar_t* options[]={L"无尽生存",L"剧情闯关",L"设置",L"补给商店",L"排行榜",L"永久科技树   K",L"无人机编队   V",L"退出游戏"};
+        for(int i=0;i<8;i++) {
             bool focus=selected==i;
-            int y=-73+38*i;
+            int y=-73+33*i;
             COLORREF ink=focus ? RGB(5,25,52) : white;
-            box(dc,left,cy+y,235,35,focus ? cyan : RGB(15,34,62));
-            box(dc,left,cy+y,3,35,focus ? white : RGB(43,97,141));
-            centerText(dc,y+8,15,focus ? ink : muted,L"0"+std::to_wstring(i+1),-276);
-            centerText(dc,y+4,19,ink,options[i],-187);
-            if(focus) centerText(dc,y+6,21,ink,L"›",-91);
+            box(dc,left,cy+y,235,30,focus ? cyan : RGB(15,34,62));
+            box(dc,left,cy+y,3,30,focus ? white : RGB(43,97,141));
+            centerText(dc,y+5,15,focus ? ink : muted,L"0"+std::to_wstring(i+1),-276);
+            centerText(dc,y+2,18,ink,options[i],-187);
+            if(focus) centerText(dc,y+1,21,ink,L"›",-91);
         }
         box(dc,0,cy+201,WIDTH,HEIGHT-cy-201,RGB(5,15,33));
         box(dc,left,cy+201,604,1,RGB(59,114,152));

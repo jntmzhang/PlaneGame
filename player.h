@@ -145,7 +145,7 @@ public:
         for (const Skill* skill : skillBar())
             if (skill->active()) skill->draw(dc,x,y);
     }
-    void draw(HDC dc) const {
+    void draw(HDC dc,bool attached=false) const {
         if (protectionMs > 0 && (protectionMs/100)%2 == 0) {
             box(dc,x-20,y-16,3,32,RGB(255,255,255));
             box(dc,x+17,y-16,3,32,RGB(255,255,255));
@@ -153,6 +153,12 @@ public:
         if (perks.level(Perk::Wing)) {
             for (int side : {-1,1}) {
                 int wx = wingX(side);
+                if(attached){
+                    box(dc,std::min(x,wx),y+6,abs(x-wx),4,RGB(61,123,160));
+                    box(dc,wx-4,y-7,8,20,RGB(88,206,241));
+                    box(dc,wx-2,y-11,4,14,RGB(255,211,103));
+                    continue;
+                }
                 if(art::falcon.draw(dc,wx-13,y-5,26,26)){
                     art::engine.draw(dc,wx-4,y+16,8,8);
                     continue;

@@ -123,7 +123,7 @@ inline int runWindow(void (*update)(DWORD), void (*draw)(HDC), void (*resize)(in
     DWORD style = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
     RECT r{0, 0, WIDTH, HEIGHT};
     AdjustWindowRect(&r, style, FALSE);
-    HWND hwnd = CreateWindowW(wc.lpszClassName, L"飞机大战  V2.9", style,
+    HWND hwnd = CreateWindowW(wc.lpszClassName, L"飞机大战  V3.0", style,
         CW_USEDEFAULT, CW_USEDEFAULT, r.right-r.left, r.bottom-r.top,
         nullptr, nullptr, wc.hInstance, nullptr);
     if (!hwnd || !SetTimer(hwnd, 1, 16, nullptr)) return 1;

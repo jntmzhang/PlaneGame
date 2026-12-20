@@ -8,6 +8,8 @@ const Difficulty& mode(){ return modes[career.get().mode]; }
 #include "effects.h"
 #include "enemy.h"
 #include "player.h"
+#include "drone.h"
+escort::Squadron squad;
 #include "boss.h"
 #include "item.h"
 #include <cstdlib>
@@ -67,7 +69,7 @@ void addScore(int points) {
     }
 }
 // 一个时刻只显示一个场景。暂停时记住上一个场景。
-enum class Scene { Menu, Map, Clear, Tech, Shop, Hangar, Demo, BossDemo, Ranking, Settings, Countdown, Playing, Warning, Upgrade, Paused, Result };
+enum class Scene { Menu, Map, Clear, Drones, Tech, Shop, Hangar, Demo, BossDemo, Ranking, Settings, Countdown, Playing, Warning, Upgrade, Paused, Result };
 Scene scene = Scene::Menu, beforePause;
 bool settingsFromPause=false;
 std::unique_ptr<Aircraft> preview;
@@ -77,6 +79,41 @@ Scene shopOrigin;
 int product=0;
 bool confirming=false;
 std::wstring notice;
+Scene droneOrigin;
+int droneChoice=0;
+void openDrones(){
+    droneOrigin=scene;scene=Scene::Drones;
+    confirming=false;notice.clear();
+}
+void droneKey(int k){
+    if(k==VK_ESCAPE){
+        if(confirming)confirming=false;
+        else scene=droneOrigin;
+        return;
+    }
+    int step=(k==VK_DOWN || k=='S')-(k==VK_UP || k=='W');
+    if(step || (k>='1' && k<='4')){
+        droneChoice=step?(droneChoice+step+escort::Count)%escort::Count:k-'1';
+        confirming=false;notice.clear();audio.play(Sound::Click);return;
+    }
+    if(k!=VK_RETURN && k!=VK_SPACE)return;
+    bool buy=k==VK_RETURN;
+    const auto& p=career.get();
+    const auto& fleet=p.fleet;
+    int id=droneChoice,price=fleet.cost(id),lv=fleet.levels[id];
+    if(!confirming && buy && price && p.gold>=price){confirming=true;return;}
+    confirming=false;
+    switch(career.changeDrone(id,buy)){
+        case Purchase::LockedSave:notice=L"保存失败，操作已撤销";break;
+        case Purchase::Poor:notice=L"金币不足";break;
+        case Purchase::Maxed:notice=L"已达最高等级";break;
+        case Purchase::Locked:notice=lv?L"编队已满，请先卸下一架":L"请先购买这架无人机";break;
+        case Purchase::Success:
+            if(buy)notice=lv?L"升级成功":fleet.slotOf(id)>=0?L"购买成功，已自动出战":L"已入库，卸下一架后可出战";
+            else notice=fleet.slotOf(id)>=0?L"已加入编队":L"已卸下，保留等级";
+            audio.play(Sound::Upgrade);break;
+    }
+}
 Scene techOrigin;
 int node=0;
 void openTech(){
@@ -278,6 +315,7 @@ void restart(bool carry=false) {
         preview.reset();
     } else if(!carry) player.reset();
     earnings={};
+    if(!carry) squad.deploy(career.get().fleet);
     if(!carry) player.applyCareer(career.get().rank[int(player.aircraft().model)],career.get().boost,career.get().research);
     defense=player.capacity();
     escaped=breaches=alertMs=guardKills=guardMs=0;
@@ -335,6 +373,8 @@ void leaveSettings(){
 }
 
 void onKey(int keyCode) {
+    if(scene==Scene::Drones && keyCode!='M'){droneKey(keyCode);return;}
+    if((scene==Scene::Menu || scene==Scene::Hangar) && keyCode=='V'){openDrones();return;}
     if(scene==Scene::Tech && keyCode!='M'){techKey(keyCode);return;}
     if((scene==Scene::Menu || scene==Scene::Hangar) && keyCode=='K'){openTech();return;}
     if(keyCode=='M'){ audio.toggleMute(); return; }
@@ -448,7 +488,7 @@ void onKey(int keyCode) {
         return;
     }
     if (scene == Scene::Menu || scene == Scene::Settings) {
-        int count = scene==Scene::Menu ? 7 : 6;
+        int count = scene==Scene::Menu ? 8 : 6;
         int dir=(keyCode==VK_RIGHT || keyCode=='D')-(keyCode==VK_LEFT || keyCode=='A');
         if(scene==Scene::Settings && selected<3 && dir){
             audio.adjust(selected,5*dir);
@@ -467,6 +507,7 @@ void onKey(int keyCode) {
                 else if (selected == 2) scene = Scene::Settings;
                 else if(selected==3) shop(career.get().last);
                 else if(selected==5) openTech();
+                else if(selected==6) openDrones();
                 else PostQuitMessage(0);
                 selected = 0;
             } else if (selected == 3) scrollStars = !scrollStars;
@@ -487,8 +528,7 @@ void onKey(int keyCode) {
             scene = Scene::Menu;
             stages.endless();
             selected = 0;
-        } else if(selected==5) openTech();
-                else PostQuitMessage(0);
+        } else PostQuitMessage(0);
     }
 }
 
@@ -665,7 +705,7 @@ void updateGuards(int ms){
 void update(DWORD elapsed) {
     if (scene == Scene::Paused || scene == Scene::Upgrade || settingsFromPause) return;
     if(scene==Scene::Clear){stages.animation=std::min(1000,stages.animation+int(elapsed));updateSparks(int(elapsed));return;}
-    if(scene==Scene::Map || scene==Scene::Tech)return;
+    if(scene==Scene::Map || scene==Scene::Drones || scene==Scene::Tech)return;
     art::engine.update(elapsed);
     art::shield.update(elapsed);
     if (scrollStars) skyMs += elapsed;
@@ -720,6 +760,8 @@ void update(DWORD elapsed) {
     if (bossActive()) boss->addTargets(targets);
     for (int i=0;i<enemyCount;i++)
         targets.push_back({enemies[i]->posX(),enemies[i]->posY(),enemyId[i]});
+    escort::Frame frame{ms,player,targets,bullets,enemyBullets,stages.jammed()};
+    squad.update(frame);
     for (auto& b : bullets) b.update(targets);
     removeExpired(bullets);
 
@@ -755,6 +797,7 @@ void draw(HDC dc) {
     background(dc,scene==Scene::Menu,stages.number()-1);
     if(scene==Scene::Map){drawMap(dc);return;}
     if(scene==Scene::Clear){drawSparks(dc);drawClear(dc);return;}
+    if(scene==Scene::Drones){drawDrones(dc);return;}
     if(scene==Scene::Tech){drawTech(dc);return;}
     if(scene==Scene::Shop){drawShop(dc);return;}
     if(scene==Scene::Hangar){ drawHangar(dc); return; }
@@ -790,7 +833,8 @@ void draw(HDC dc) {
         player.drawSkills(dc);
         if (bossActive()) boss->draw(dc);
     }
-    player.draw(dc);
+    squad.draw(dc,player.posX(),player.posY());
+    player.draw(dc,squad.active());
     for (const auto& b : bullets) b.draw(dc);
     for (const auto& item : items) item.draw(dc);
     for (int i=0; i<enemyCount; i++) enemies[i]->draw(dc);
@@ -847,7 +891,7 @@ void gameTick(DWORD ms){
 
 int main() {
     if(!art::load())
-        MessageBoxW(nullptr,L"图片缺失或格式不正确。请检查游戏目录中的 assets 文件夹。部分图形将使用简化外观。",L"飞机大战 V2.9",MB_OK|MB_ICONWARNING);
+        MessageBoxW(nullptr,L"图片缺失或格式不正确。请检查游戏目录中的 assets 文件夹。部分图形将使用简化外观。",L"飞机大战 V3.0",MB_OK|MB_ICONWARNING);
     loadRecord();
     tech::load(art::folder()+L"tech.cfg");
     career.load(recordPath.substr(0,recordPath.find_last_of(L"\\")+1)+L"progress.txt");
