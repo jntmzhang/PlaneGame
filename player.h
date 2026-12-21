@@ -2,6 +2,7 @@
 #include "aircraft.h"
 #include "tech.h"
 #include "physics.h"
+#include "equipment.h"
 #include "skills.h"
 #include "weapon.h"
 #include "upgrades.h"
@@ -20,9 +21,16 @@ class Player {
     int shots = 1, damage = 1, rate = 1;
     tech::Levels bonus{};
     Arsenal arsenal;
+    gear::Setup equipped{};
+    const gear::Stats& mods() const {return equipped[arsenal.selected()];}
     FireContext loadout() const {
-        return {x,y,shots,bulletPower(),rate,critChance(),
+        FireContext c{x,y,shots,bulletPower(),rate,critChance(),
                 perks.level(Perk::Pierce)>0,perks.level(Perk::Wing)>0,stats.railMultiplier,stats.rayBonus,bonus[tech::Speed]};
+        if(arsenal.selected()==3)c.rayBonus+=mods()[gear::Special];
+        else c.extraPierce=mods()[gear::Special];
+        c.bossBonus=mods()[gear::BossBonus];
+        for(int i=0;i<gear::Types;++i)c.gearSpeed[i]=equipped[i][gear::Speed];
+        return c;
     }
     Upgrades perks;
     DashSkill dash;
@@ -36,11 +44,12 @@ public:
     int posX() const { return x; }
     int posY() const { return y; }
     int maxLives() const { return MAX_LIVES+bonus[tech::Life]; }
-    int critChance() const { return bonus[tech::Critical]+20*perks.level(Perk::Critical); }
+    void equip(const gear::Inventory& bag){equipped=bag.setup();}
+    int critChance() const { return std::min(100,mods()[gear::Critical]+bonus[tech::Critical]+20*perks.level(Perk::Critical)); }
     int lifeCount() const { return lives; }
     int shotCount() const { return shots; }
     int shotDamage() const { return damage; }  // 只用于基础道具的上限判定
-    int bulletPower() const { return damage + bonus[tech::Attack] + perks.level(Perk::Power); }
+    int bulletPower() const { return damage + mods()[gear::Power] + bonus[tech::Attack] + perks.level(Perk::Power); }
     const Upgrades& upgrades() const { return perks; }
     bool learn(Perk p) { return perks.learn(p); }
     void onKill() { if (perks.healOnKill()) addLife(); }
@@ -61,6 +70,7 @@ public:
         y = HEIGHT-98;
         perks = {};
         bonus = {};
+        equipped = {};
         lives = craft->lives;
         if(stats.wings) perks.learn(Perk::Wing);
         shots = damage = rate = 1;

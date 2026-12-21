@@ -58,6 +58,76 @@ void drawMap(HDC dc){
     centerText(dc,225,18,open?cyan:amber,open?L"Enter 选择战机":L"先通关上一张地图");
     centerText(dc,270,15,white,L"方向键 或 1 – 8 选择地图      Esc 主菜单");
 }
+inline constexpr COLORREF gradeColor[]={RGB(215,230,244),RGB(98,239,151),RGB(95,180,255),
+    RGB(207,147,255),RGB(255,174,70),RGB(255,100,126)};
+std::wstring weaponLabel(int type){return player.weapons().list()[type]->name;}
+void lootLine(HDC dc,int y){
+    int id=career.lastLoot();
+    auto item=career.get().inventory.find(id);
+    std::wstring s=id<0?L"仓库已满，本次无法入库":id?L"本次掉落已分解":L"本次未掉落装备";
+    if(item)s=std::wstring(career.error()?L"未保存  ":L"已入库  ")+gear::quality[item->grade]+L" · "+weaponLabel(item->type)+L"  #"+std::to_wstring(id);
+    centerText(dc,y,16,item?gradeColor[item->grade]:muted,s+L"      I 查看仓库");
+}
+void drawWarehouse(HDC dc){
+    int cx=WIDTH/2,cy=HEIGHT/2;
+    auto& v=warehouse;
+    const auto& bag=career.get().inventory;
+    panel(dc,682,600,cyan);
+    centerText(dc,-277,28,white,L"装备仓库",-235);
+    centerText(dc,-268,16,muted,L"已收藏  "+std::to_wstring(bag.items.size())+L" / "+std::to_wstring(gear::Capacity));
+    centerText(dc,-269,17,amber,L"金币  "+std::to_wstring(career.get().gold),219);
+    centerText(dc,-221,16,cyan,L"‹   "+(v.filter<0?std::wstring(L"全部武器"):weaponLabel(v.filter))+L"   ›",-235);
+    centerText(dc,-221,15,muted,v.byGrade?L"品质优先":L"最新优先",-91);
+    centerText(dc,-221,16,muted,L"同类装备对比",156);
+    auto a=bag.find(v.selectedId());
+    if(!a){
+        centerText(dc,-58,25,white,bag.items.empty()?L"仓库里还没有装备":L"暂未收藏这类武器");
+        centerText(dc,2,17,cyan,L"击败首领有 70% 概率额外掉落装备，自动入库");
+        centerText(dc,48,15,muted,L"原有五种主武器始终可用，装备只提供额外属性");
+    }else{
+        int start=v.cursor/7*7;
+        for(int j=start;j<std::min(start+7,int(v.ids.size()));++j){
+            const auto& p=*bag.find(v.ids[j]);
+            int y=-187+51*(j-start);
+            bool focus=j==v.cursor;
+            auto c=gradeColor[p.grade];
+            box(dc,cx-319,cy+y,282,47,focus?cyan:RGB(39,61,86));
+            box(dc,cx-315,cy+y+1,277,45,focus?RGB(26,63,89):RGB(10,24,46));
+            box(dc,cx-319,cy+y,4,47,c);
+            art::icons.draw(dc,cx-307,cy+y+8,29,29,p.type);
+            centerText(dc,y+12,16,c,gear::quality[p.grade],-246);
+            centerText(dc,y+12,16,white,weaponLabel(p.type),-174);
+            centerText(dc,y+13,14,amber,std::wstring(bag.equipped[p.type]==p.id?L"装备 ":L"")+(p.locked?L"锁":L""),-79);
+        }
+        centerText(dc,178,15,muted,std::to_wstring(v.cursor+1)+L" / "+std::to_wstring(v.ids.size())+L"      PgUp / PgDn 翻页",-176);
+        auto color=gradeColor[a->grade];
+        box(dc,cx-18,cy-187,335,351,RGB(8,21,40));
+        box(dc,cx-18,cy-187,335,3,color);
+        centerText(dc,-171,22,color,std::wstring(gear::quality[a->grade])+L" · "+weaponLabel(a->type),148);
+        centerText(dc,-135,15,muted,L"#"+std::to_wstring(a->id)+L"    "+std::to_wstring(a->grade)+L" 条随机属性    分解 +"+std::to_wstring(gear::prices[a->grade]),148);
+        auto worn=bag.find(bag.equipped[a->type]);
+        auto before=worn?worn->bonuses():gear::Stats{};
+        auto after=a->bonuses();
+        centerText(dc,-95,15,muted,L"属性",60);
+        centerText(dc,-95,15,muted,worn?L"已装备":L"原装",170);
+        centerText(dc,-95,15,color,L"所选",262);
+        const wchar_t* labels[]={L"基础火力",L"射击频率",L"暴击率",L"首领增伤",a->type==3?L"光束增伤":L"额外穿透"};
+        for(int i=0;i<gear::Count;++i){
+            int y=-61+35*i;
+            std::wstring unit=i==gear::Speed||i==gear::Critical?L"%":L"";
+            centerText(dc,y,16,white,labels[i],60);
+            centerText(dc,y,16,muted,L"+"+std::to_wstring(before[i])+unit,170);
+            centerText(dc,y,17,after[i]>before[i]?RGB(101,244,169):after[i]<before[i]?RGB(255,132,121):white,
+                L"+"+std::to_wstring(after[i])+unit,262);
+        }
+        centerText(dc,123,15,color,std::wstring(worn==a?L"已装备 · Enter 卸下":worn?L"Enter 替换同类装备":L"Enter 装备")+(a->locked?L"    已锁定":L""),148);
+    }
+    std::wstring msg=v.message.empty()?L"同类只能装备一件    ·    装备中或锁定的物品无法分解":v.message;
+    if(a && v.confirmId)msg=L"分解 #"+std::to_wstring(a->id)+L" 获得 "+std::to_wstring(gear::prices[a->grade])+L" 金币？不可恢复    Enter 确认    Esc 取消";
+    centerText(dc,214,16,amber,msg);
+    centerText(dc,258,15,white,L"↑ ↓ 选择   ← → 筛选   Tab 排序   Enter 装卸   L 锁定   Del 分解   Esc 返回");
+}
+
 void drawClear(HDC dc){
     panel(dc,550,450,cyan);
     centerText(dc,-191,30,white,stages.finalMap()?L"全线通关":L"区域已夺回");
@@ -66,7 +136,8 @@ void drawClear(HDC dc){
     centerText(dc,-23,17,white,L"得分 "+std::to_wstring(score)+L"     漏敌 "+std::to_wstring(escaped)+L"     损命 "+std::to_wstring(stages.losses));
     centerText(dc,21,18,amber,L"本关金币 +"+std::to_wstring(earnings.total)+L"    含通关奖励 "+std::to_wstring(stages.award));
     centerText(dc,67,16,muted,career.error()?L"保存失败，本次进度仅在当前游戏有效":stages.finalMap()?L"外环旗舰已摧毁，远征航道恢复通行。":L"连战保留生命、武器和强化，重玩则重新起步");
-    centerText(dc,120,19,cyan,stages.finalMap()?L"Enter 返回地图":L"Enter 选择强化并前往下一关");
+    lootLine(dc,101);
+    centerText(dc,139,18,cyan,stages.finalMap()?L"Enter 返回地图":L"Enter 选择强化并前往下一关");
     centerText(dc,172,15,white,L"R 重玩本关     C 成就收藏     Esc 返回地图");
 }
 
@@ -239,7 +310,7 @@ void drawHangar(HDC dc){
     const COLORREF accents[]={cyan,RGB(69,248,197),amber,RGB(255,105,128),RGB(179,242,86),RGB(206,150,255)};
     COLORREF color=accents[index];
     centerText(dc,-285,31,white,stages.active()?stages.current().name:L"无尽生存");
-    centerText(dc,-239,15,muted,L"金币  "+std::to_wstring(career.get().gold)+L"      /      "+(career.get().rank[index] ? L"Lv."+std::to_wstring(career.get().rank[index]) : L"解锁需 "+std::to_wstring(unlockPrice[index])+L" 金币")+L"      /      T 补给商店     K 科技树     V 无人机    C 成就");
+    centerText(dc,-239,15,muted,L"金币  "+std::to_wstring(career.get().gold)+L"      /      "+(career.get().rank[index] ? L"Lv."+std::to_wstring(career.get().rank[index]) : L"解锁需 "+std::to_wstring(unlockPrice[index])+L" 金币")+L"      /      T 补给商店     K 科技树   V 无人机   C 成就   I 仓库");
     box(dc,cx-319,cy-195,638,246,RGB(10,25,49));
     box(dc,cx-319,cy-195,638,3,color);
     for(int i=0;i<9;i++){
@@ -283,20 +354,20 @@ void drawMenu(HDC dc) {
             fighter(dc,cx+150,cy-40,6,cyan);
         int left=cx-302;
         for(int i=0;i<3;i++) box(dc,left+12*i,cy-247,7,14,i==2 ? amber : cyan);
-        centerText(dc,-251,15,cyan,L"O R B I T A L    /    V 3.3",-169);
+        centerText(dc,-251,15,cyan,L"O R B I T A L    /    V 3.4",-169);
         centerText(dc,-211,60,RGB(18,92,146),L"飞机大战",-184);
         centerText(dc,-216,60,white,L"飞机大战",-184);
         centerText(dc,-126,16,amber,L"最高 "+std::to_wstring(bestScore)+L"    金币 "+std::to_wstring(career.get().gold),-183);
         if(career.error())centerText(dc,-98,14,amber,L"进度无法保存，请检查存档",-183);
-        const wchar_t* options[]={L"无尽生存",L"剧情闯关",L"设置",L"补给商店",L"排行榜",L"永久科技树   K",L"无人机编队   V",L"成就收藏   C",L"退出游戏"};
-        for(int i=0;i<9;i++) {
+        const wchar_t* options[]={L"无尽生存",L"剧情闯关",L"设置",L"补给商店",L"排行榜",L"永久科技树   K",L"无人机编队   V",L"成就收藏   C",L"装备仓库   I",L"退出游戏"};
+        for(int i=0;i<10;i++) {
             bool focus=selected==i;
-            int y=-73+30*i;
+            int y=-75+27*i;
             COLORREF ink=focus ? RGB(5,25,52) : white;
-            box(dc,left,cy+y,235,28,focus ? cyan : RGB(15,34,62));
-            box(dc,left,cy+y,3,28,focus ? white : RGB(43,97,141));
-            centerText(dc,y+5,15,focus ? ink : muted,L"0"+std::to_wstring(i+1),-276);
-            centerText(dc,y+2,17,ink,options[i],-187);
+            box(dc,left,cy+y,235,25,focus ? cyan : RGB(15,34,62));
+            box(dc,left,cy+y,3,25,focus ? white : RGB(43,97,141));
+            centerText(dc,y+3,15,focus ? ink : muted,(i<9?L"0":L"")+std::to_wstring(i+1),-276);
+            centerText(dc,y+1,17,ink,options[i],-187);
             if(focus) centerText(dc,y+1,21,ink,L"›",-91);
         }
         box(dc,0,cy+201,WIDTH,HEIGHT-cy-201,RGB(5,15,33));
@@ -386,7 +457,7 @@ void drawChoices(HDC dc) {
         centerText(dc,y+226,15,accent,tag,off);
     }
     centerText(dc,206,17,white,L"1 / 2 / 3 直接选取      或      ← → 切换    Enter 确认");
-    centerText(dc,248,15,muted,L"战斗已暂停，选择后继续");
+    lootLine(dc,248);
 }
 
 void drawPause(HDC dc) {
@@ -406,7 +477,7 @@ void drawPause(HDC dc) {
         row++;
     }
     if (!row) centerText(dc,-12,17,muted,L"每击败一个 Boss，可选择一项强化");
-    centerText(dc,184,17,cyan,L"P 继续游戏     V 声音与显示     Esc 退出游戏");
+    centerText(dc,184,17,cyan,L"P 继续    I 仓库    V 设置    Esc 退出游戏");
 }
 
 void drawOverlay(HDC dc) {
@@ -444,7 +515,7 @@ void drawResult(HDC dc) {
     centerText(dc,65,17,cyan,std::wstring(mode().name)+L"   金币 +"+std::to_wstring(earnings.total)+L"（含结算 +"+std::to_wstring(earnings.bonus)+L"）   余额 "+std::to_wstring(career.get().gold));
     centerText(dc,104,16,amber,L"护卫击落 "+std::to_wstring(guardKills)+L"    漏敌 "+std::to_wstring(escaped)+L"    失守 "+std::to_wstring(breaches)+L" 次");
     if (saveFailed || rankingFailed || career.error()) centerText(dc,134,15,amber,L"部分成绩或金币未能保存");
-    centerText(dc,169,16,cyan,L"R 原机重开    G 换战机    C 成就    Esc 主菜单");
+    centerText(dc,169,16,cyan,L"R 重开   G 换机   C 成就   I 仓库   Esc 菜单");
 }
 
 void drawDemo(HDC dc) {
@@ -506,6 +577,8 @@ void drawWeapons(HDC dc) {
             box(dc,px,y+6+j*4,len,2,ink);
             if(i==1) box(dc,px+8,y+4+j*6,4,2,ink);
         }
+        if(auto part=career.get().inventory.find(career.get().inventory.equipped[i]))
+            box(dc,x+108,y+3,6,17,gradeColor[part->grade]);
         SetTextColor(dc,ink);
         label(dc,x+28,y+4,std::to_wstring(i+1)+L"  "+w.name);
         box(dc,x,y+24,117,2,RGB(48,62,81));

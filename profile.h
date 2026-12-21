@@ -1,6 +1,7 @@
 #pragma once
 #include "aircraft.h"
 #include "achievements.h"
+#include "equipment.h"
 #include <windows.h>
 #include <array>
 #include <algorithm>
@@ -63,6 +64,7 @@ struct ProfileData {
     tech::Levels research{};
     escort::Loadout fleet;
     medals::Book book;
+    gear::Inventory inventory;
     int gold=200, mode=1, last=0;
     std::array<int,MODEL_COUNT> rank{1}; // 0 未解锁，1～5 已拥有
     std::array<int,3> boost{};
@@ -76,7 +78,7 @@ struct ProfileData {
         return lv<upgradesForSale[i].maximum ? (lv+1)*upgradesForSale[i].price : 0;
     }
     bool valid() const {
-        if(!book.valid() || !fleet.valid() || gold<0 || mode<0 || mode>=4 || last<0 || last>=MODEL_COUNT || !rank[0] || !rank[last]) return false;
+        if(!inventory.valid() || !book.valid() || !fleet.valid() || gold<0 || mode<0 || mode>=4 || last<0 || last>=MODEL_COUNT || !rank[0] || !rank[last]) return false;
         for(int i=0;i<STAGE_COUNT;i++) if(stars[i]<0 || stars[i]>3 || (i && stars[i] && !stars[i-1]))return false;
         for(int lv:research) if(lv<0 || lv>10) return false;
         for(int lv:rank) if(lv<0 || lv>MAX_RANK) return false;

@@ -8,6 +8,8 @@ struct FireContext {
     int x, y, shots, power, rate, critChance;
     bool pierce, wings;
     int railMultiplier=5, rayBonus=0, speedBonus=0;
+    int extraPierce=0,bossBonus=0;
+    std::array<int,5> gearSpeed{};
     int muzzle(int i) const {
         int span=(shots-1)*16;
         return std::clamp(x-span/2,3,WIDTH-span-3)+i*16;
@@ -15,7 +17,7 @@ struct FireContext {
     void emit(std::vector<Bullet>& out,int px,Shot type,int multiplier,
               double vx=0,double vy=-10,int offset=25) const {
         bool crit=critChance>0 && rand()%100<critChance;
-        out.emplace_back(px,y-offset,(power*multiplier+(type==Shot::Ray ? rayBonus : 0))*(crit?2:1),pierce,crit,type,vx,vy);
+        out.emplace_back(px,y-offset,(power*multiplier+(type==Shot::Ray ? rayBonus : 0))*(crit?2:1),pierce,crit,type,vx,vy,extraPierce,bossBonus);
     }
 };
 
@@ -127,7 +129,8 @@ public:
         for(auto* w:weapons()) w->reset();
     }
     void fire(const FireContext& c,std::vector<Bullet>& out) {
-        for(auto* w:weapons()) w->tick(c.speedBonus);
+        auto all=weapons();
+        for(int i=0;i<5;++i)all[i]->tick(c.speedBonus+c.gearSpeed[i]);
         Weapon* current=weapons()[index];
         current->fire(c,out);
     }

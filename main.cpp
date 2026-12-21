@@ -69,7 +69,7 @@ void addScore(int points) {
     }
 }
 // 一个时刻只显示一个场景。暂停时记住上一个场景。
-enum class Scene { Menu, Map, Clear, Medals, Drones, Tech, Shop, Hangar, Demo, BossDemo, Ranking, Settings, Countdown, Playing, Warning, Upgrade, Paused, Result };
+enum class Scene { Menu, Map, Clear, Warehouse, Medals, Drones, Tech, Shop, Hangar, Demo, BossDemo, Ranking, Settings, Countdown, Playing, Warning, Upgrade, Paused, Result };
 Scene scene = Scene::Menu, beforePause;
 bool settingsFromPause=false;
 std::unique_ptr<Aircraft> preview;
@@ -79,6 +79,67 @@ Scene shopOrigin;
 int product=0;
 bool confirming=false;
 std::wstring notice;
+struct WarehouseView {
+    Scene origin=Scene::Menu;
+    int filter=-1,cursor=0,confirmId=0;
+    bool byGrade=false;
+    std::vector<int> ids;
+    std::wstring message;
+    int selectedId() const {return ids.empty()?0:ids.at(cursor);}
+    void refresh(int keep=0){
+        const auto& bag=career.get().inventory;
+        ids.clear();confirmId=0;message.clear();
+        for(auto it=bag.items.rbegin();it!=bag.items.rend();++it)
+            if(filter<0 || it->type==filter)ids.push_back(it->id);
+        if(byGrade)std::stable_sort(ids.begin(),ids.end(),[&](int a,int b){
+            return bag.find(a)->grade>bag.find(b)->grade;
+        });
+        auto pos=std::find(ids.begin(),ids.end(),keep);
+        cursor=pos==ids.end()?std::clamp(cursor,0,std::max(0,int(ids.size())-1)):int(pos-ids.begin());
+    }
+    void open(){
+        origin=scene;scene=Scene::Warehouse;cursor=0;filter=-1;byGrade=false;
+        refresh();
+    }
+    void keyPress(int k){
+        if(k==VK_ESCAPE){
+            if(confirmId)confirmId=0;
+            else scene=origin;
+            return;
+        }
+        int id=selectedId();
+        const auto& bag=career.get().inventory;
+        auto item=bag.find(id);
+        if(confirmId && k!=VK_RETURN){confirmId=0;return;}
+        if(k==VK_LEFT || k==VK_RIGHT){
+            filter=(filter+1+(k==VK_LEFT?5:1))%6-1;cursor=0;refresh();return;
+        }
+        if(k==VK_TAB){byGrade=!byGrade;refresh(id);return;}
+        if(!item)return;
+        int step=(k==VK_DOWN)-(k==VK_UP)+7*((k==VK_NEXT)-(k==VK_PRIOR));
+        if(step){cursor=std::clamp(cursor+step,0,int(ids.size())-1);message.clear();return;}
+        if(k==VK_DELETE){
+            if(item->locked || bag.equipped[item->type]==id){message=L"请先卸下并解锁这件装备";return;}
+            confirmId=id;message.clear();return;
+        }
+        if(k!=VK_RETURN && k!='L')return;
+        if(confirmId && id!=confirmId){confirmId=0;return;}
+        auto action=confirmId?gear::Action::Recycle:k=='L'?gear::Action::Lock:gear::Action::Equip;
+        int coins=gear::prices[item->grade];
+        confirmId=0;
+        auto result=career.changeGear(id,action);
+        if(result!=gear::Result::Ok){
+            message=result==gear::Result::Failed?L"存档失败，已撤销操作":result==gear::Result::Full?L"金币余额已满":L"无法操作该装备";
+            return;
+        }
+        player.equip(bag);
+        refresh(id);
+        if(action==gear::Action::Recycle)message=L"已分解    金币 +"+std::to_wstring(coins);
+        else if(action==gear::Action::Lock)message=bag.find(id)->locked?L"已锁定，防止误分解":L"已解除锁定";
+        else message=bag.equipped[bag.find(id)->type]==id?L"已装备，切换到对应武器即可生效":L"已卸下，恢复原有武器";
+        audio.play(Sound::Swap);
+    }
+} warehouse;
 Scene medalOrigin;
 int medalChoice=0;
 void openMedals(){
@@ -341,6 +402,7 @@ void restart(bool carry=false) {
         preview.reset();
     } else if(!carry) player.reset();
     earnings={};
+    player.equip(career.get().inventory);
     if(!carry) squad.deploy(career.get().fleet);
     if(!carry) player.applyCareer(career.get().rank[int(player.aircraft().model)],career.get().boost,career.get().research);
     defense=player.capacity();
@@ -403,6 +465,9 @@ void onKey(int keyCode) {
         if(keyCode==VK_SPACE || keyCode==VK_RETURN)fx::reset();
         return;
     }
+    if(scene==Scene::Warehouse && keyCode!='M'){warehouse.keyPress(keyCode);return;}
+    if(keyCode=='I' && (scene==Scene::Menu || scene==Scene::Hangar || scene==Scene::Paused ||
+        scene==Scene::Clear || scene==Scene::Upgrade || scene==Scene::Result)){warehouse.open();return;}
     if(scene==Scene::Medals && keyCode!='M'){medalKey(keyCode);return;}
     if(keyCode=='C' && (scene==Scene::Menu || scene==Scene::Hangar ||
         scene==Scene::Clear || scene==Scene::Result)){openMedals();return;}
@@ -524,7 +589,7 @@ void onKey(int keyCode) {
         return;
     }
     if (scene == Scene::Menu || scene == Scene::Settings) {
-        int count = scene==Scene::Menu ? 9 : 8;
+        int count = scene==Scene::Menu ? 10 : 8;
         int dir=(keyCode==VK_RIGHT || keyCode=='D')-(keyCode==VK_LEFT || keyCode=='A');
         if(scene==Scene::Settings && selected<3 && dir){
             audio.adjust(selected,5*dir);
@@ -545,6 +610,7 @@ void onKey(int keyCode) {
                 else if(selected==5) openTech();
                 else if(selected==6) openDrones();
                 else if(selected==7) openMedals();
+                else if(selected==8) warehouse.open();
                 else PostQuitMessage(0);
                 selected = 0;
             } else if(selected==7)leaveSettings();
@@ -757,7 +823,7 @@ void update(DWORD elapsed) {
     }
     if (scene == Scene::Paused || scene == Scene::Upgrade || settingsFromPause) return;
     if(scene==Scene::Clear){stages.animation=std::min(1000,stages.animation+int(elapsed));updateSparks(int(elapsed));return;}
-    if(scene==Scene::Map || scene==Scene::Medals || scene==Scene::Drones || scene==Scene::Tech)return;
+    if(scene==Scene::Warehouse || scene==Scene::Map || scene==Scene::Medals || scene==Scene::Drones || scene==Scene::Tech)return;
     art::engine.update(elapsed);
     art::shield.update(elapsed);
     if (scrollStars) skyMs += elapsed;
@@ -875,6 +941,7 @@ void draw(HDC dc) {
     }
     if(scene==Scene::Map){drawMap(dc);return;}
     if(scene==Scene::Clear){drawSparks(dc);drawClear(dc);return;}
+    if(scene==Scene::Warehouse){drawWarehouse(dc);return;}
     if(scene==Scene::Medals){drawMedals(dc);return;}
     if(scene==Scene::Drones){drawDrones(dc);return;}
     if(scene==Scene::Tech){drawTech(dc);return;}
@@ -971,13 +1038,14 @@ Music sceneMusic(){
 void gameTick(DWORD ms){
     update(ms);
     audio.music(sceneMusic());
-    audio.pump(scene==Scene::Paused);
+    audio.pump(scene==Scene::Paused || (scene==Scene::Warehouse && warehouse.origin==Scene::Paused));
 }
 
 int main() {
     if(!art::load())
-        MessageBoxW(nullptr,L"图片缺失或格式不正确。请检查游戏目录中的 assets 文件夹。部分图形将使用简化外观。",L"飞机大战 V3.3",MB_OK|MB_ICONWARNING);
+        MessageBoxW(nullptr,L"图片缺失或格式不正确。请检查游戏目录中的 assets 文件夹。部分图形将使用简化外观。",L"飞机大战 V3.4",MB_OK|MB_ICONWARNING);
     loadRecord();
+    career.seedLoot(unsigned(time(nullptr)) ^ GetTickCount() ^ GetCurrentProcessId());
     fx::loadOptions(recordPath.substr(0,recordPath.find_last_of(L"\\")+1)+L"visuals.txt");
     tech::load(art::folder()+L"tech.cfg");
     career.load(recordPath.substr(0,recordPath.find_last_of(L"\\")+1)+L"progress.txt");

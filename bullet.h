@@ -27,7 +27,8 @@ class Bullet {
     int damage, age=0, hits=0, limit;
     bool critical;
     Shot kind;
-    std::array<int,4> touched{};
+    std::array<int,6> touched{};
+    int bossBonus;
 
     bool alreadyHit(int id) const {
         for (int i=0;i<hits;i++) if (touched[i]==id) return true;
@@ -49,9 +50,9 @@ class Bullet {
     }
 public:
     Bullet(int x,int y,int damage,bool pierce=false,bool critical=false,
-           Shot kind=Shot::Round,double vx=0,double vy=-10)
+           Shot kind=Shot::Round,double vx=0,double vy=-10,int extraPierce=0,int vsBoss=0)
         : x(x),y(y),vx(vx),vy(vy),damage(damage),
-          limit((kind==Shot::Rail ? 3 : 1)+int(pierce)),critical(critical),kind(kind) {}
+          limit((kind==Shot::Rail ? 3 : 1)+int(pierce)+std::clamp(extraPierce,0,2)),critical(critical),kind(kind),bossBonus(vsBoss) {}
     void update(const Targets& targets = {}) {
         age++;
         if(kind==Shot::Seeker){
@@ -79,9 +80,10 @@ public:
         }
         fx::Tint tint=kind==Shot::Rail || kind==Shot::Seeker?fx::Plasma:
             kind==Shot::Ray?fx::Ice:kind==Shot::Missile?fx::Green:fx::Fire;
-        fx::impact(cx,cy,damage,target,critical,tint,kind==Shot::Rail);
+        int applied=damage+(target==0?bossBonus:0);
+        fx::impact(cx,cy,applied,target,critical,tint,kind==Shot::Rail);
         if(kind==Shot::Missile || kind==Shot::Seeker)fx::pulse(cx,cy,40,180,tint);
-        return damage;
+        return applied;
     }
     void resize(int w,int h) {
         x*=double(w)/WIDTH;

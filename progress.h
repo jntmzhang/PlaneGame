@@ -8,27 +8,37 @@ class Progress {
     bool corrupt=false,failed=false;
     ProfileData data;
     EventBus events;
+    std::mt19937 lootRng;
+    int latest=0;
 public:
     Progress(){medals::subscribe(events);}
+    void seedLoot(unsigned seed){lootRng.seed(seed);}
+    int lastLoot() const {return latest;}
     const ProfileData& get() const { return data; }
     bool error() const { return corrupt || failed; }
     bool damaged() const { return corrupt; }
     void load(const std::wstring& file){
         path=file;
-        data={}; corrupt=failed=false;
+        data={}; latest=0; corrupt=failed=false;
         FILE* f=_wfopen(path.c_str(),L"rb");
         if(!f){ corrupt=GetFileAttributesW(path.c_str())!=INVALID_FILE_ATTRIBUTES; return; }
-        char buf[512];
-        size_t n=fread(buf,1,sizeof(buf),f);
-        bool bad=ferror(f) || n==sizeof(buf);
+        std::string raw;
+        char buf[4096];
+        while(raw.size()<=256*1024){
+            size_t n=fread(buf,1,sizeof(buf),f);
+            raw.append(buf,n);
+            if(n<sizeof(buf))break;
+        }
+        bool bad=ferror(f) || raw.size()>256*1024;
         fclose(f);
-        std::istringstream in(std::string(buf,n));
+        std::istringstream in(raw);
         std::string magic,extra;
         ProfileData next;
         in>>magic>>next.gold>>next.mode>>next.last;
         for(int& x:next.rank) in>>x;
         for(int& x:next.boost) in>>x;
-        bool current=magic=="PlaneGame6";
+        bool hasGear=magic=="PlaneGame7";
+        bool current=hasGear || magic=="PlaneGame6";
         if(current || magic=="PlaneGame5") for(int& x:next.stars) in>>x;
         else if(magic=="PlaneGame4" || magic=="PlaneGame3" || magic=="PlaneGame2")
             for(int i=0;i<5;++i) in>>next.stars[i]; // 旧档恰有五关，后面紧跟科技等级
@@ -42,6 +52,7 @@ public:
             in>>next.book.kills;
             for(int& x:next.book.status)in>>x;
         }
+        if(hasGear && !next.inventory.read(in))bad=true;
         if(bad || !in || !next.valid() || (in>>extra)){
             corrupt=true; return; // 不覆盖有问题的旧档
         }
@@ -55,7 +66,7 @@ public:
         FILE* f=_wfopen(temp.c_str(),L"wb");
         failed=true;
         if(!f) return false;
-        fprintf(f,"PlaneGame6 %d %d %d\n",data.gold,data.mode,data.last);
+        fprintf(f,"PlaneGame7 %d %d %d\n",data.gold,data.mode,data.last);
         for(int x:data.rank) fprintf(f,"%d ",x);
         for(int x:data.boost) fprintf(f,"%d ",x);
         for(int x:data.stars) fprintf(f,"%d ",x);
@@ -64,6 +75,7 @@ public:
         for(int x:data.fleet.slots) fprintf(f,"%d ",x);
         fprintf(f,"\n%d ",data.book.kills);
         for(int x:data.book.status)fprintf(f,"%d ",x);
+        data.inventory.write(f);
         bool ok=!ferror(f);
         if(fclose(f)!=0) ok=false;
         if(ok && MoveFileExW(temp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))
@@ -86,6 +98,24 @@ public:
         data.gold+=amount;
         if(!save()){data=before;return {medals::Result::SaveFailed};}
         return {medals::Result::Paid,amount,count};
+    }
+    gear::Result changeGear(int id,gear::Action action){
+        auto& bag=data.inventory;
+        auto it=std::find_if(bag.items.begin(),bag.items.end(),[id](const auto& a){return a.id==id;});
+        if(it==bag.items.end())return gear::Result::Missing;
+        int& slot=bag.equipped[it->type];
+        auto before=data;
+        if(action==gear::Action::Equip)slot=slot==id?0:id;
+        else if(action==gear::Action::Lock)it->locked=!it->locked;
+        else {
+            if(it->locked || slot==id)return gear::Result::Protected;
+            int coins=gear::prices[it->grade];
+            if(data.gold>2000000000-coins)return gear::Result::Full;
+            data.gold+=coins;
+            bag.items.erase(it);
+        }
+        if(!save()){data=std::move(before);return gear::Result::Failed;}
+        return gear::Result::Ok;
     }
     Purchase buy(int id){
         int price=data.cost(id);
@@ -141,7 +171,10 @@ public:
     }
     void recordStars(int i,int value){ data.stars.at(i)=std::max(data.stars.at(i),value); }
     void earn(int coins,std::optional<GameEvent> event={}){
-        if(event)events.publish(data,*event);
+        if(event){
+            if(event->type==EventType::BossDown)latest=data.inventory.rollBoss(lootRng);
+            events.publish(data,*event);
+        }
         data.gold=int(std::min(2000000000LL,static_cast<long long>(data.gold)+coins));
         save();
     }
