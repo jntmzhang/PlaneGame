@@ -69,7 +69,7 @@ void addScore(int points) {
     }
 }
 // 一个时刻只显示一个场景。暂停时记住上一个场景。
-enum class Scene { Menu, Map, Clear, Drones, Tech, Shop, Hangar, Demo, BossDemo, Ranking, Settings, Countdown, Playing, Warning, Upgrade, Paused, Result };
+enum class Scene { Menu, Map, Clear, Medals, Drones, Tech, Shop, Hangar, Demo, BossDemo, Ranking, Settings, Countdown, Playing, Warning, Upgrade, Paused, Result };
 Scene scene = Scene::Menu, beforePause;
 bool settingsFromPause=false;
 std::unique_ptr<Aircraft> preview;
@@ -79,6 +79,33 @@ Scene shopOrigin;
 int product=0;
 bool confirming=false;
 std::wstring notice;
+Scene medalOrigin;
+int medalChoice=0;
+void openMedals(){
+    medalOrigin=scene;
+    scene=Scene::Medals;
+    notice.clear();
+}
+void medalKey(int k){
+    if(k==VK_ESCAPE){scene=medalOrigin;notice.clear();return;}
+    int step=(k==VK_DOWN || k=='S')-(k==VK_UP || k=='W');
+    if(step || (k>='1' && k<='9')){
+        medalChoice=step?(medalChoice+step+medals::Count)%medals::Count:k-'1';
+        notice.clear();audio.play(Sound::Click);return;
+    }
+    if(k!=VK_RETURN && k!='F')return;
+    auto receipt=k=='F'?career.claim():career.claim(medalChoice);
+    switch(receipt.result){
+        case medals::Result::Paid:
+            notice=L"已领取 "+std::to_wstring(receipt.count)+L" 项奖励    金币 +"+std::to_wstring(receipt.coins);
+            audio.play(Sound::Upgrade);break;
+        case medals::Result::Nothing:
+            notice=k=='F'?L"没有待领取的奖励":career.get().book.status[medalChoice]==medals::Claimed?
+                L"这份奖励已经领取":L"尚未达成，进度会一直保留";break;
+        case medals::Result::SaveFailed:notice=L"存档写入失败，奖励保留，稍后可重试";break;
+        case medals::Result::BalanceLimit:notice=L"金币空间不足，奖励保留";break;
+    }
+}
 Scene droneOrigin;
 int droneChoice=0;
 void openDrones(){
@@ -373,6 +400,9 @@ void leaveSettings(){
 }
 
 void onKey(int keyCode) {
+    if(scene==Scene::Medals && keyCode!='M'){medalKey(keyCode);return;}
+    if(keyCode=='C' && (scene==Scene::Menu || scene==Scene::Hangar ||
+        scene==Scene::Clear || scene==Scene::Result)){openMedals();return;}
     if(scene==Scene::Drones && keyCode!='M'){droneKey(keyCode);return;}
     if((scene==Scene::Menu || scene==Scene::Hangar) && keyCode=='V'){openDrones();return;}
     if(scene==Scene::Tech && keyCode!='M'){techKey(keyCode);return;}
@@ -489,7 +519,7 @@ void onKey(int keyCode) {
         return;
     }
     if (scene == Scene::Menu || scene == Scene::Settings) {
-        int count = scene==Scene::Menu ? 8 : 6;
+        int count = scene==Scene::Menu ? 9 : 6;
         int dir=(keyCode==VK_RIGHT || keyCode=='D')-(keyCode==VK_LEFT || keyCode=='A');
         if(scene==Scene::Settings && selected<3 && dir){
             audio.adjust(selected,5*dir);
@@ -509,6 +539,7 @@ void onKey(int keyCode) {
                 else if(selected==3) shop(career.get().last);
                 else if(selected==5) openTech();
                 else if(selected==6) openDrones();
+                else if(selected==7) openMedals();
                 else PostQuitMessage(0);
                 selected = 0;
             } else if (selected == 3) scrollStars = !scrollStars;
@@ -571,7 +602,7 @@ void startBoss() {
 void defeatBoss() {
     audio.play(Sound::Heavy);
     bossKills++;
-    earnings.add(career,80);
+    earnings.add(career,80,GameEvent{EventType::BossDown});
     enemyCount=0; // 清退尚在场上的护卫，再生成下一波普通敌机
     defense=player.capacity();
     alertMs=0;
@@ -653,7 +684,7 @@ void defeatEnemy(int index) {
     if(guard) ++guardKills; else ++kills;
     bool elite = e.kind == Kind::Elite;
     if (elite) eliteKills++;
-    earnings.add(career,guard ? 2 : elite ? 12 : 4);
+    earnings.add(career,guard ? 2 : elite ? 12 : 4,GameEvent{EventType::EnemyDown});
     audio.play(Sound::Explode);
     explode(x, y, elite ? 38 : 22);
     player.onKill();
@@ -706,7 +737,7 @@ void updateGuards(int ms){
 void update(DWORD elapsed) {
     if (scene == Scene::Paused || scene == Scene::Upgrade || settingsFromPause) return;
     if(scene==Scene::Clear){stages.animation=std::min(1000,stages.animation+int(elapsed));updateSparks(int(elapsed));return;}
-    if(scene==Scene::Map || scene==Scene::Drones || scene==Scene::Tech)return;
+    if(scene==Scene::Map || scene==Scene::Medals || scene==Scene::Drones || scene==Scene::Tech)return;
     art::engine.update(elapsed);
     art::shield.update(elapsed);
     if (scrollStars) skyMs += elapsed;
@@ -799,6 +830,7 @@ void draw(HDC dc) {
     background(dc,scene==Scene::Menu,stages.number()-1);
     if(scene==Scene::Map){drawMap(dc);return;}
     if(scene==Scene::Clear){drawSparks(dc);drawClear(dc);return;}
+    if(scene==Scene::Medals){drawMedals(dc);return;}
     if(scene==Scene::Drones){drawDrones(dc);return;}
     if(scene==Scene::Tech){drawTech(dc);return;}
     if(scene==Scene::Shop){drawShop(dc);return;}
@@ -893,7 +925,7 @@ void gameTick(DWORD ms){
 
 int main() {
     if(!art::load())
-        MessageBoxW(nullptr,L"图片缺失或格式不正确。请检查游戏目录中的 assets 文件夹。部分图形将使用简化外观。",L"飞机大战 V3.1",MB_OK|MB_ICONWARNING);
+        MessageBoxW(nullptr,L"图片缺失或格式不正确。请检查游戏目录中的 assets 文件夹。部分图形将使用简化外观。",L"飞机大战 V3.2",MB_OK|MB_ICONWARNING);
     loadRecord();
     tech::load(art::folder()+L"tech.cfg");
     career.load(recordPath.substr(0,recordPath.find_last_of(L"\\")+1)+L"progress.txt");

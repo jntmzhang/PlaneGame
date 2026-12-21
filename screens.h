@@ -67,7 +67,44 @@ void drawClear(HDC dc){
     centerText(dc,21,18,amber,L"本关金币 +"+std::to_wstring(earnings.total)+L"    含通关奖励 "+std::to_wstring(stages.award));
     centerText(dc,67,16,muted,career.error()?L"保存失败，本次进度仅在当前游戏有效":stages.finalMap()?L"外环旗舰已摧毁，远征航道恢复通行。":L"连战保留生命、武器和强化，重玩则重新起步");
     centerText(dc,120,19,cyan,stages.finalMap()?L"Enter 返回地图":L"Enter 选择强化并前往下一关");
-    centerText(dc,172,15,white,L"R 重玩本关     Esc 返回地图");
+    centerText(dc,172,15,white,L"R 重玩本关     C 成就收藏     Esc 返回地图");
+}
+
+void drawMedals(HDC dc){
+    const auto& p=career.get();
+    const auto& book=p.book;
+    int cx=WIDTH/2,cy=HEIGHT/2;
+    panel(dc,680,606,amber);
+    centerText(dc,-283,27,white,L"成就收藏",-235);
+    centerText(dc,-276,16,cyan,L"已达成  "+std::to_wstring(book.complete())+L" / 9");
+    centerText(dc,-277,17,amber,L"金币  "+std::to_wstring(p.gold),210);
+    centerText(dc,-233,15,muted,L"累计击落  "+std::to_wstring(book.kills)+L" 架      /      待领  "+std::to_wstring(book.ready())+L" 项      /      奖励永久保留");
+    for(int i=0;i<medals::Count;++i){
+        int y=-198+i*45;
+        const auto& spec=medals::catalog[i];
+        bool focus=i==medalChoice,ready=book.status[i]==medals::Ready,paid=book.status[i]==medals::Claimed;
+        COLORREF shade=paid?RGB(119,233,182):ready?amber:muted;
+        box(dc,cx-316,cy+y,632,41,focus?cyan:RGB(35,56,84));
+        box(dc,cx-313,cy+y+1,628,39,focus?RGB(22,60,88):RGB(9,24,45));
+        int x=cx-286;
+        for(int side:{-1,1})for(int j=0;j<3;++j)
+            box(dc,x+(side<0?-19+j*3:8),cy+y+13+j*4,11-j*3,3,shade);
+        centerText(dc,y+9,15,shade,std::to_wstring(i+1),-286);
+        centerText(dc,y+8,17,white,spec.title,-207);
+        centerText(dc,y+10,15,muted,spec.goal,-39);
+        int value=medals::progress(p,i);
+        centerText(dc,y+4,13,shade,std::to_wstring(value)+L" / "+std::to_wstring(spec.target),105);
+        box(dc,cx+69,cy+y+27,72,3,RGB(55,78,105));
+        box(dc,cx+69,cy+y+27,72*value/spec.target,3,shade);
+        centerText(dc,y+10,15,paid?muted:amber,L"+"+std::to_wstring(spec.coins),190);
+        centerText(dc,y+10,15,shade,paid?L"已领取":ready?L"可领取":L"未达成",266);
+    }
+    std::wstring line=notice;
+    if(line.empty() && career.error())line=L"存档无法写入，请检查游戏目录";
+    if(line.empty())line=book.status[medalChoice]==medals::Ready?L"按 Enter 领取这份奖励":
+        medalChoice==medals::Ace?L"从 V3.2 开始累计，包含精英机和护卫":L"两个模式共享进度，已领取的成就会留在收藏中";
+    centerText(dc,219,15,cyan,line);
+    centerText(dc,263,16,white,L"↑ ↓ 或 1 – 9 选择      Enter 领取      F 全部领取      Esc 返回");
 }
 
 void drawDrones(HDC dc){
@@ -202,7 +239,7 @@ void drawHangar(HDC dc){
     const COLORREF accents[]={cyan,RGB(69,248,197),amber,RGB(255,105,128),RGB(179,242,86),RGB(206,150,255)};
     COLORREF color=accents[index];
     centerText(dc,-285,31,white,stages.active()?stages.current().name:L"无尽生存");
-    centerText(dc,-239,15,muted,L"金币  "+std::to_wstring(career.get().gold)+L"      /      "+(career.get().rank[index] ? L"Lv."+std::to_wstring(career.get().rank[index]) : L"解锁需 "+std::to_wstring(unlockPrice[index])+L" 金币")+L"      /      T 补给商店     K 科技树     V 无人机");
+    centerText(dc,-239,15,muted,L"金币  "+std::to_wstring(career.get().gold)+L"      /      "+(career.get().rank[index] ? L"Lv."+std::to_wstring(career.get().rank[index]) : L"解锁需 "+std::to_wstring(unlockPrice[index])+L" 金币")+L"      /      T 补给商店     K 科技树     V 无人机    C 成就");
     box(dc,cx-319,cy-195,638,246,RGB(10,25,49));
     box(dc,cx-319,cy-195,638,3,color);
     for(int i=0;i<9;i++){
@@ -246,20 +283,20 @@ void drawMenu(HDC dc) {
             fighter(dc,cx+150,cy-40,6,cyan);
         int left=cx-302;
         for(int i=0;i<3;i++) box(dc,left+12*i,cy-247,7,14,i==2 ? amber : cyan);
-        centerText(dc,-251,15,cyan,L"O R B I T A L    /    V 3.1",-169);
+        centerText(dc,-251,15,cyan,L"O R B I T A L    /    V 3.2",-169);
         centerText(dc,-211,60,RGB(18,92,146),L"飞机大战",-184);
         centerText(dc,-216,60,white,L"飞机大战",-184);
         centerText(dc,-126,16,amber,L"最高 "+std::to_wstring(bestScore)+L"    金币 "+std::to_wstring(career.get().gold),-183);
         if(career.error())centerText(dc,-98,14,amber,L"进度无法保存，请检查存档",-183);
-        const wchar_t* options[]={L"无尽生存",L"剧情闯关",L"设置",L"补给商店",L"排行榜",L"永久科技树   K",L"无人机编队   V",L"退出游戏"};
-        for(int i=0;i<8;i++) {
+        const wchar_t* options[]={L"无尽生存",L"剧情闯关",L"设置",L"补给商店",L"排行榜",L"永久科技树   K",L"无人机编队   V",L"成就收藏   C",L"退出游戏"};
+        for(int i=0;i<9;i++) {
             bool focus=selected==i;
-            int y=-73+33*i;
+            int y=-73+30*i;
             COLORREF ink=focus ? RGB(5,25,52) : white;
-            box(dc,left,cy+y,235,30,focus ? cyan : RGB(15,34,62));
-            box(dc,left,cy+y,3,30,focus ? white : RGB(43,97,141));
+            box(dc,left,cy+y,235,28,focus ? cyan : RGB(15,34,62));
+            box(dc,left,cy+y,3,28,focus ? white : RGB(43,97,141));
             centerText(dc,y+5,15,focus ? ink : muted,L"0"+std::to_wstring(i+1),-276);
-            centerText(dc,y+2,18,ink,options[i],-187);
+            centerText(dc,y+2,17,ink,options[i],-187);
             if(focus) centerText(dc,y+1,21,ink,L"›",-91);
         }
         box(dc,0,cy+201,WIDTH,HEIGHT-cy-201,RGB(5,15,33));
@@ -405,7 +442,7 @@ void drawResult(HDC dc) {
     centerText(dc,65,17,cyan,std::wstring(mode().name)+L"   金币 +"+std::to_wstring(earnings.total)+L"（含结算 +"+std::to_wstring(earnings.bonus)+L"）   余额 "+std::to_wstring(career.get().gold));
     centerText(dc,104,16,amber,L"护卫击落 "+std::to_wstring(guardKills)+L"    漏敌 "+std::to_wstring(escaped)+L"    失守 "+std::to_wstring(breaches)+L" 次");
     if (saveFailed || rankingFailed || career.error()) centerText(dc,134,15,amber,L"部分成绩或金币未能保存");
-    centerText(dc,169,16,cyan,L"R 原机重开      G 换战机      Esc 主菜单");
+    centerText(dc,169,16,cyan,L"R 原机重开    G 换战机    C 成就    Esc 主菜单");
 }
 
 void drawDemo(HDC dc) {

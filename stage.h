@@ -130,7 +130,7 @@ public:
         stars=1+(escapes==0)+(losses==0);
         int before=earned.total;
         wallet.recordStars(index,stars);
-        earned.add(wallet,current().prize+10*(stars-1));
+        earned.add(wallet,current().prize+10*(stars-1),GameEvent{EventType::StageCleared,number(),losses});
         award=earned.total-before;
     }
 };
