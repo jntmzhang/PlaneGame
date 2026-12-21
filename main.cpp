@@ -272,8 +272,7 @@ void resizeField(int w, int h) {
         x = MulDiv(x, w, WIDTH);
         y = MulDiv(y, h, HEIGHT);
     };
-    for (auto& b : blasts) movePoint(b.x,b.y);
-    for (auto& p : sparks) { p.x *= double(w)/WIDTH; p.y *= double(h)/HEIGHT; }
+    fx::resize(w,h);
     stages.resize(w,h);
     player.resize(w,h);
     if (boss) boss->resize(w,h);
@@ -362,7 +361,7 @@ void restart(bool carry=false) {
     scene = Scene::Countdown;
     survivalMs = eliteKills = bossKills = 0;
     previousBest = bestScore;
-    sparks.clear(); blasts.clear();
+    fx::reset();
     remainingMs = COUNTDOWN_SECONDS * 1000;
     enemyCount = 1;
     for (auto& e : enemies) e.reset();
@@ -382,7 +381,7 @@ void resetDemo() {
     demo = makeEnemy(static_cast<Kind>(demoIndex), 3, 3);
     demo->setStartY(72);
     enemyBullets.clear();
-    sparks.clear(); blasts.clear();
+    fx::reset();
 }
 
 // 菜单按键只处理按下的瞬间，移动仍在 update() 中连续读取。
@@ -400,6 +399,10 @@ void leaveSettings(){
 }
 
 void onKey(int keyCode) {
+    if(fx::finale.active && (scene==Scene::Upgrade || scene==Scene::Clear) && keyCode!='M'){
+        if(keyCode==VK_SPACE || keyCode==VK_RETURN)fx::reset();
+        return;
+    }
     if(scene==Scene::Medals && keyCode!='M'){medalKey(keyCode);return;}
     if(keyCode=='C' && (scene==Scene::Menu || scene==Scene::Hangar ||
         scene==Scene::Clear || scene==Scene::Result)){openMedals();return;}
@@ -465,7 +468,7 @@ void onKey(int keyCode) {
             scene = Scene::Menu;
             boss.reset();
             enemyBullets.clear();
-            sparks.clear(); blasts.clear();
+            fx::reset();
         } else if (keyCode == VK_LEFT || keyCode == VK_RIGHT) {
             int step = keyCode==VK_RIGHT ? 1 : 2;
             previewBoss((level-1+step)%3+1,static_cast<int>(boss->currentStage()));
@@ -493,6 +496,8 @@ void onKey(int keyCode) {
         return;
     }
     if (scene == Scene::Playing && player.cast(keyCode,enemyBullets)) {
+        fx::pulse(player.posX(),player.posY(),keyCode=='Q'?185:62,330,
+            keyCode=='E'?fx::Green:keyCode==VK_SPACE?fx::Plasma:fx::Ice);
         audio.play(keyCode==VK_SHIFT ? Sound::Dash : keyCode=='Q' ? Sound::Clear :
                    keyCode=='E' ? Sound::Shield : Sound::Laser);
         return;
@@ -510,7 +515,7 @@ void onKey(int keyCode) {
             scene = Scene::Menu;
             demo.reset();
             enemyBullets.clear();
-            sparks.clear(); blasts.clear();
+            fx::reset();
         } else if (keyCode == VK_LEFT || keyCode == VK_RIGHT || keyCode == VK_RETURN) {
             int direction = keyCode == VK_LEFT ? -1 : keyCode == VK_RIGHT ? 1 : 0;
             demoIndex = (demoIndex + direction + KIND_COUNT) % KIND_COUNT;
@@ -519,7 +524,7 @@ void onKey(int keyCode) {
         return;
     }
     if (scene == Scene::Menu || scene == Scene::Settings) {
-        int count = scene==Scene::Menu ? 9 : 6;
+        int count = scene==Scene::Menu ? 9 : 8;
         int dir=(keyCode==VK_RIGHT || keyCode=='D')-(keyCode==VK_LEFT || keyCode=='A');
         if(scene==Scene::Settings && selected<3 && dir){
             audio.adjust(selected,5*dir);
@@ -542,9 +547,14 @@ void onKey(int keyCode) {
                 else if(selected==7) openMedals();
                 else PostQuitMessage(0);
                 selected = 0;
-            } else if (selected == 3) scrollStars = !scrollStars;
-            else if (selected == 4) showEffects = !showEffects;
-            else if (selected == 5) leaveSettings();
+            } else if(selected==7)leaveSettings();
+            else if(selected>=3){
+                if(selected==3)scrollStars=!scrollStars;
+                if(selected==4){showEffects=!showEffects;if(!showEffects)fx::clearParticles();}
+                if(selected==5){showDamage=!showDamage;if(!showDamage)fx::numbers.clear();}
+                if(selected==6){shakeEnabled=!shakeEnabled;fx::camera={};}
+                fx::saveOptions();
+            }
         }
     }
     if (keyCode == 'P') {
@@ -576,6 +586,8 @@ void hitPlayer() {
     ++stages.losses;
     audio.play(Sound::Hurt);
     explode(player.posX(),player.posY(),24);
+    fx::camera.kick(5,210);
+    fx::pulse(player.posX(),player.posY(),78,320,fx::Pink);
     if (player.lifeCount() == 0) finishGame();
 }
 
@@ -606,7 +618,7 @@ void defeatBoss() {
     enemyCount=0; // 清退尚在场上的护卫，再生成下一波普通敌机
     defense=player.capacity();
     alertMs=0;
-    for (int dx : {-48, 0, 48}) explode(boss->posX() + dx, boss->posY(), 42);
+    fx::beginFinale(boss->posX(),boss->posY());
     int points = boss->points();
     addScore(points);
     rewards.push_back({boss->posX(), boss->posY(), points, 40});
@@ -641,6 +653,7 @@ void updateBoss(int ms) {
 
     int x = boss->posX(), y = boss->posY();
     int beam = player.beamDamage(x,y,Boss::HALF_W,Boss::HALF_H);
+    fx::impact(x,y,beam,0,false,fx::Ice);
     if (boss->takeDamage(beam,showEffects)) {
         defeatBoss();
         return;
@@ -687,6 +700,7 @@ void defeatEnemy(int index) {
     earnings.add(career,guard ? 2 : elite ? 12 : 4,GameEvent{EventType::EnemyDown});
     audio.play(Sound::Explode);
     explode(x, y, elite ? 38 : 22);
+    if(elite)fx::camera.kick(3,135);
     player.onKill();
     int points = e.points() + 50*player.upgrades().level(Perk::Bounty);
     addScore(points);
@@ -703,6 +717,7 @@ void updateEnemy(int index, int ms) {
     if(enemyBullets.size()>incoming) audio.play(Sound::Enemy);
     int x = e.posX(), y = e.posY();
     int beam = player.beamDamage(x, y, e.radius, e.radius);
+    fx::impact(x,y,beam,enemyId[index],false,fx::Ice);
     if (beam > 0 && e.takeDamage(beam, showEffects)) {
         defeatEnemy(index);
         return;
@@ -735,6 +750,11 @@ void updateGuards(int ms){
 
 // elapsed 是距离上次刷新经过的毫秒数。
 void update(DWORD elapsed) {
+    if(fx::finale.active && (scene==Scene::Upgrade || scene==Scene::Clear)){
+        updateSparks(int(elapsed));
+        if(!fx::finale.active)fx::reset();
+        return;
+    }
     if (scene == Scene::Paused || scene == Scene::Upgrade || settingsFromPause) return;
     if(scene==Scene::Clear){stages.animation=std::min(1000,stages.animation+int(elapsed));updateSparks(int(elapsed));return;}
     if(scene==Scene::Map || scene==Scene::Medals || scene==Scene::Drones || scene==Scene::Tech)return;
@@ -781,11 +801,23 @@ void update(DWORD elapsed) {
     for (auto& r : rewards) { r.y--; r.frames--; }
     rewards.erase(std::remove_if(rewards.begin(), rewards.end(),
         [](const Reward& r) { return r.frames <= 0; }), rewards.end());
-    for (auto& item : items) if(item.update(player)) audio.play(Sound::Pickup);
+    for (auto& item : items) if(item.update(player)){
+        audio.play(Sound::Pickup);
+        fx::pulse(player.posX(),player.posY(),54,275,item.tint());
+        fx::spray(player.posX(),player.posY(),14,item.tint(),184);
+    }
     removeExpired(items);
     size_t before=bullets.size();
     if(!stages.jammed())player.fire(bullets);
+    if(player.skillBar()[3]->active() && showEffects){
+        int h=player.posY()-54;
+        for(int i=0;i<3 && h>0;++i)
+            fx::spray(player.posX()+(i%2?1:-1)*19,30+int(fx::roll()*h),1,fx::Ice,112);
+    }
     if(bullets.size()>before){
+        int selectedWeapon=player.weapons().selected();
+        if(selectedWeapon==3 || selectedWeapon==4)
+            fx::spray(player.posX(),player.posY()-26,9,selectedWeapon==4?fx::Plasma:fx::Ice,156);
         static constexpr Sound shots[]={Sound::Gun,Sound::Shotgun,Sound::Missile,Sound::Beam,Sound::Rail};
         audio.play(shots[player.weapons().selected()]);
     }
@@ -828,6 +860,19 @@ void drawEnemyBullets(HDC dc) {
 
 void draw(HDC dc) {
     background(dc,scene==Scene::Menu,stages.number()-1);
+    if(fx::finale.active && (scene==Scene::Upgrade || scene==Scene::Clear)){
+        int saved=SaveDC(dc);
+        auto shift=fx::camera.offset();
+        OffsetViewportOrgEx(dc,shift.x,shift.y,nullptr);
+        auto& end=fx::finale;
+        if(end.elapsed<380 && boss)
+            art::commanders.draw(dc,end.x-83,end.y-41,166,83,(boss->rank()-1)%3,BYTE(255-end.elapsed/2));
+        player.draw(dc,squad.active());squad.draw(dc,player.posX(),player.posY());
+        drawSparks(dc);
+        RestoreDC(dc,saved);
+        centerText(dc,HEIGHT/2-55,16,white,L"首领击破     空格 跳过");
+        return;
+    }
     if(scene==Scene::Map){drawMap(dc);return;}
     if(scene==Scene::Clear){drawSparks(dc);drawClear(dc);return;}
     if(scene==Scene::Medals){drawMedals(dc);return;}
@@ -861,6 +906,11 @@ void draw(HDC dc) {
     }
     if (scene == Scene::Result) { drawSparks(dc); drawResult(dc); return; }
     bool showBattle = scene == Scene::Playing || (scene == Scene::Paused && beforePause == Scene::Playing);
+    int world=SaveDC(dc);
+    if(scene==Scene::Playing){
+        auto shift=fx::camera.offset();
+        OffsetViewportOrgEx(dc,shift.x,shift.y,nullptr);
+    }
     if (showBattle) {
         stages.draw(dc);
         if(!stages.jammed())player.drawWeapon(dc);
@@ -877,6 +927,7 @@ void draw(HDC dc) {
     SetTextColor(dc, RGB(255,220,112));
     for (const auto& r : rewards)
         label(dc, r.x-15, r.y-12, L"+" + std::to_wstring(r.points));
+    RestoreDC(dc,world);
     SetTextColor(dc, RGB(225,242,255));
     box(dc,0,0,WIDTH,29,RGB(8,18,38));
     box(dc,0,28,WIDTH,1,RGB(39,71,103));
@@ -925,8 +976,9 @@ void gameTick(DWORD ms){
 
 int main() {
     if(!art::load())
-        MessageBoxW(nullptr,L"图片缺失或格式不正确。请检查游戏目录中的 assets 文件夹。部分图形将使用简化外观。",L"飞机大战 V3.2",MB_OK|MB_ICONWARNING);
+        MessageBoxW(nullptr,L"图片缺失或格式不正确。请检查游戏目录中的 assets 文件夹。部分图形将使用简化外观。",L"飞机大战 V3.3",MB_OK|MB_ICONWARNING);
     loadRecord();
+    fx::loadOptions(recordPath.substr(0,recordPath.find_last_of(L"\\")+1)+L"visuals.txt");
     tech::load(art::folder()+L"tech.cfg");
     career.load(recordPath.substr(0,recordPath.find_last_of(L"\\")+1)+L"progress.txt");
     audio.load(art::folder()+L"audio\\", recordPath.substr(0,recordPath.find_last_of(L"\\")+1)+L"volume.txt");

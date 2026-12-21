@@ -147,7 +147,7 @@ public:
     void draw(HDC dc) const {
         if (!active()) return;
         paintAttack(dc);
-        auto& sprite=flashMs ? art::hitBoss : art::commanders;
+        auto& sprite=flashMs && showEffects ? art::hitBoss : art::commanders;
         if(!sprite.draw(dc,x-83,y-41,166,83,(level-1)%3)) paint(dc);
     }
     void drawStatus(HDC dc) const {
@@ -189,7 +189,7 @@ private:
     void paint(HDC dc) const override {
         COLORREF red = RGB(214,53,72), gold = RGB(255,182,62);
         COLORREF steel = RGB(79,98,137), dark = RGB(31,38,65);
-        if (flashMs > 0) red = steel = gold = RGB(255,255,255);
+        if (showEffects && flashMs > 0) red = steel = gold = RGB(255,255,255);
         box(dc, x-78, y-14, 157, 28, steel);
         for (int side : {-1, 1}) {
             for (int offset : {38, 62}) {
@@ -255,7 +255,7 @@ private:
         }
     }
     void paint(HDC dc) const override {
-        COLORREF hull = flashMs ? RGB(255,255,255) : RGB(72,106,213);
+        COLORREF hull = showEffects && flashMs ? RGB(255,255,255) : RGB(72,106,213);
         for (int side : {-1,1}) {
             for (int i=0;i<6;i++) {
                 int px=x+side*(18+10*i);
@@ -290,7 +290,9 @@ public:
     int droneCount() const { return int(drones.size()); }
     void intercept(std::vector<Bullet>& shots,const Player& player) override {
         for (auto& d : drones) {
-            d.hp-=player.beamDamage(d.x,d.y,12,12);
+            int beam=player.beamDamage(d.x,d.y,12,12);
+            fx::impact(d.x,d.y,beam,d.id,false,fx::Ice);
+            d.hp-=beam;
             for (auto& b : shots) {
                 if (d.hp<=0) break;
                 d.hp-=b.hit(d.x,d.y,12,12,d.id);
@@ -357,7 +359,7 @@ private:
         }
     }
     void paint(HDC dc) const override {
-        COLORREF hull = flashMs ? RGB(255,255,255) : RGB(211,107,42);
+        COLORREF hull = showEffects && flashMs ? RGB(255,255,255) : RGB(211,107,42);
         box(dc,x-75,y-11,151,22,hull);
         for (int i=-2;i<=2;i++) {
             int cx=x+i*30, cy=y+abs(i)*6-6;

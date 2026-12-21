@@ -31,6 +31,7 @@ int main(){
         for(int n=0;n<stages.current().goal;n++)defeatEnemy(0);
         assert(scene==Scene::Warning && boss->rank()==i+1);
         update(2000);boss->takeDamage(99999,false);defeatBoss();
+        update(800); // 等待首领爆炸结束后操作通关面板
         assert(scene==Scene::Clear && stages.stars==(i==1?2:3));
         int gold=career.get().gold;
         stages.clear(career,earnings,0);assert(career.get().gold==gold);

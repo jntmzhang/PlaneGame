@@ -64,7 +64,7 @@ int main(){
     updateGuards(2600);assert(enemyCount==1);
     defeatBoss();
     assert(scene==Scene::Upgrade && defense==3 && enemyCount==MAX_ENEMIES && kills==30);
-    onKey('1');assert(scene==Scene::Playing);
+    onKey(VK_SPACE);onKey('1');assert(scene==Scene::Playing);
     restart();assert(!escaped && !breaches && !guardKills && player.lifeCount()==4);
     // 将致命漏敌的结算成绩写入测试专属临时目录。
     wchar_t root[MAX_PATH],dir[MAX_PATH];

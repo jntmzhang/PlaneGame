@@ -53,16 +53,31 @@ public:
         return true;
     }
     bool expired() const { return collected || y > HEIGHT+14; }
+    fx::Tint tint() const {
+        constexpr fx::Tint t[]={fx::Ice,fx::Gold,fx::Green,fx::Pink,fx::Plasma};
+        return t[int(type)];
+    }
     void draw(HDC dc) const {
         if (expired()) return;
         const COLORREF colors[] = {RGB(65,235,232),RGB(255,184,62),RGB(137,255,118),
                                    RGB(255,95,146),RGB(201,159,255)};
         const wchar_t* names[] = {L"弹+",L"攻+",L"速+",L"命+",L"盾+"};
         int i = static_cast<int>(type);
+        int bob=showEffects?int(3*std::sin(skyMs*.005+x)):0;
+        int saved=SaveDC(dc);
+        OffsetViewportOrgEx(dc,0,bob,nullptr);
+        if(showEffects){
+            fx::glow(dc,x,y,38+bob,tint(),215);
+            for(int n=0;n<5;++n){
+                double a=skyMs*.003+1.25664*n;
+                box(dc,x+int(22*std::cos(a)),y+int(18*std::sin(a)),2,2,colors[i]);
+            }
+        }
         box(dc,x-15,y-12,30,24,colors[i]);
         box(dc,x-13,y-10,26,20,RGB(10,19,39));
         COLORREF old = SetTextColor(dc,colors[i]);
         label(dc,x-11,y-8,names[i]);
         SetTextColor(dc,old);
+        RestoreDC(dc,saved);
     }
 };

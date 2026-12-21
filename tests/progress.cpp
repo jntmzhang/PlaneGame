@@ -24,7 +24,7 @@ int main(){
     assert(scene==Scene::Countdown && mode().coins==150);
     update(3000);defeatEnemy(0);assert(earnings.total==6 && career.get().gold==56);
     kills=30;startBoss();assert(boss->maximum()==150);
-    defeatBoss();assert(earnings.total==126);
+    defeatBoss();assert(earnings.total==126);onKey(VK_SPACE);
     onKey('1');finishGame();finishGame();
     assert(earnings.total==246 && earnings.bonus==120 && ranking.size()==1);
     career.load(path);

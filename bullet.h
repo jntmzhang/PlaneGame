@@ -77,8 +77,10 @@ public:
             if (cy+halfH<top || cy-halfH>bottom || alreadyHit(target)) return 0;
             touched[hits++]=target;
         }
-        if (showEffects && (kind==Shot::Missile || kind==Shot::Rail))
-            explode(int(x),int(y),kind==Shot::Rail ? 12:8);
+        fx::Tint tint=kind==Shot::Rail || kind==Shot::Seeker?fx::Plasma:
+            kind==Shot::Ray?fx::Ice:kind==Shot::Missile?fx::Green:fx::Fire;
+        fx::impact(cx,cy,damage,target,critical,tint,kind==Shot::Rail);
+        if(kind==Shot::Missile || kind==Shot::Seeker)fx::pulse(cx,cy,40,180,tint);
         return damage;
     }
     void resize(int w,int h) {
@@ -137,6 +139,7 @@ public:
     bool intercept(int cx,int cy,int radius){
         if(expired() || std::hypot(x-cx,y-cy)>radius)return false;
         spent=true;
+        fx::spray(int(x),int(y),8,fx::Ice,195);
         return true;
     }
     void armBomb(int frames) { fuse = frames; }

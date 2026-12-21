@@ -97,8 +97,8 @@ public:
     }
     void draw(HDC dc) const {
         int r=radius+3;
-        auto& sprite=flashMs>0 ? art::hitEnemy : art::squadron;
-        if(!sprite.draw(dc,posX()-r,posY()-r,2*r,2*r,int(kind))) paint(dc,flashMs>0);
+        auto& sprite=flashMs>0 && showEffects ? art::hitEnemy : art::squadron;
+        if(!sprite.draw(dc,posX()-r,posY()-r,2*r,2*r,int(kind))) paint(dc,showEffects && flashMs>0);
         else paintWarning(dc);
         int half = radius - 2, top = posY() - radius - 9;
         box(dc, posX()-half, top, 2*half, 4, RGB(78,44,59));

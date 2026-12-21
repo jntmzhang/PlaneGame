@@ -283,7 +283,7 @@ void drawMenu(HDC dc) {
             fighter(dc,cx+150,cy-40,6,cyan);
         int left=cx-302;
         for(int i=0;i<3;i++) box(dc,left+12*i,cy-247,7,14,i==2 ? amber : cyan);
-        centerText(dc,-251,15,cyan,L"O R B I T A L    /    V 3.2",-169);
+        centerText(dc,-251,15,cyan,L"O R B I T A L    /    V 3.3",-169);
         centerText(dc,-211,60,RGB(18,92,146),L"飞机大战",-184);
         centerText(dc,-216,60,white,L"飞机大战",-184);
         centerText(dc,-126,16,amber,L"最高 "+std::to_wstring(bestScore)+L"    金币 "+std::to_wstring(career.get().gold),-183);
@@ -304,11 +304,11 @@ void drawMenu(HDC dc) {
         centerText(dc,219,16,white,L"↑ ↓ 选择     Enter 确认     H 敌机演示    B 首领演示    M 静音    F11 全屏");
         centerText(dc,257,14,cyan,L"1 - 5  切换武器      Tab  轮换      Shift  闪避      Q  清屏      E  护盾      空格  激光");
     } else if (scene == Scene::Settings) {
-        panel(dc,490,516,cyan);
-        centerText(dc,-234,28,white,L"声音与显示");
+        panel(dc,490,594,cyan);
+        centerText(dc,-277,28,white,L"声音与显示");
         const wchar_t* names[]={L"总音量",L"背景音乐",L"战斗音效"};
         for(int i=0;i<3;i++){
-            int y=-175+53*i, x=WIDTH/2, top=HEIGHT/2+y;
+            int y=-224+49*i, x=WIDTH/2, top=HEIGHT/2+y;
             bool active=selected==i;
             COLORREF ink=active ? cyan : muted;
             box(dc,x-213,top,426,43,active ? RGB(18,65,87) : RGB(23,44,72));
@@ -318,11 +318,13 @@ void drawMenu(HDC dc) {
                 5*k<audio.level(i) ? ink : RGB(52,79,108));
             centerText(dc,y+10,17,white,std::to_wstring(audio.level(i))+L"%",167);
         }
-        menuRow(dc,3,0,scrollStars ? L"滚动星空    开" : L"滚动星空    关");
-        menuRow(dc,4,51,showEffects ? L"爆炸与闪白    开" : L"爆炸与闪白    关");
-        menuRow(dc,5,102,settingsFromPause ? L"返回暂停界面" : L"返回主菜单");
-        centerText(dc,169,16,amber,audio.status());
-        centerText(dc,207,15,muted,L"↑ ↓ 选择    ← → 调音量    Enter 切换    Esc 返回");
+        menuRow(dc,3,-73,scrollStars ? L"滚动星空    开" : L"滚动星空    关");
+        menuRow(dc,4,-25,showEffects ? L"粒子、爆炸与闪白    开" : L"粒子、爆炸与闪白    关");
+        menuRow(dc,5,23,showDamage ? L"伤害数字    开" : L"伤害数字    关");
+        menuRow(dc,6,71,shakeEnabled ? L"屏幕震动    开" : L"屏幕震动    关");
+        menuRow(dc,7,119,settingsFromPause ? L"返回暂停界面" : L"返回主菜单");
+        centerText(dc,192,16,amber,fx::writeError?L"显示设置未能保存":audio.status());
+        centerText(dc,240,15,muted,L"↑ ↓ 选择    ← → 调音量    Enter 切换    Esc 返回");
     } else {
         panel(dc,390,510,cyan);
         centerText(dc,-226,28,white,L"本机排行榜");
