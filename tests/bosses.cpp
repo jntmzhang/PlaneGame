@@ -11,7 +11,7 @@ bool noInput(int) { return false; }
 void testThresholds(int level) {
     auto b = makeBoss(level);
     int max = b->maximum();
-    assert(max==120+(level-1)*80);
+    assert(max==160+(level-1)*110);
     Volley out;
     for(int i=0;i<70;i++) b->update(16,100,500,out);
     assert(b->currentPhase()==Boss::Phase::Rest);
@@ -39,8 +39,8 @@ void testAttacks() {
         while (boss->currentPhase()==Boss::Phase::Prepare && i++<100)
             boss->update(16,100,500,enemyBullets);
         assert(i==(stage==1 ? 70:45));
-        if(level==1) assert(int(enemyBullets.size())==3+2*stage);
-        if(level==2) assert(int(enemyBullets.size())==stage+1+(stage>=2));
+        if(level==1) assert(int(enemyBullets.size())==5+2*stage);
+        if(level==2) assert(int(enemyBullets.size())==stage+2+(stage>=2));
         if(level==3) {
             auto h=dynamic_cast<HiveBoss*>(boss.get());
             assert(h && h->droneCount()==stage+1);

@@ -23,7 +23,7 @@ int main(){
     onKey(VK_ESCAPE);onKey(VK_DOWN);onKey(VK_RETURN);
     assert(scene==Scene::Countdown && mode().coins==150);
     update(3000);defeatEnemy(0);assert(earnings.total==6 && career.get().gold==56);
-    kills=30;startBoss();assert(boss->maximum()==150);
+    kills=30;startBoss();assert(boss->maximum()==200);
     defeatBoss();assert(earnings.total==126);onKey(VK_SPACE);
     onKey('1');finishGame();finishGame();
     assert(earnings.total==246 && earnings.bonus==120 && ranking.size()==1);
@@ -38,11 +38,27 @@ int main(){
         restart();assert(player.lifeCount()==4 && player.fireRate()==2 && player.shotDamage()==2);
         assert(player.skillBar()[0]->cooldownMs==1600 && earnings.total==0);
     }
-    for(int i=0;i<4;i++){
+    for(int i=0;i<MODE_COUNT;i++){
         assert(career.choose(1,i));restart();
         assert(enemySpeed()==2*modes[i].speed/100.);
         earnings.add(career,100);assert(earnings.total==modes[i].coins);
     }
+    career.load(path);
+    assert(!career.damaged() && mode().inferno && enemyCount==3);
+    assert(!career.choose(1,MODE_COUNT));
+    Enemy fighter(3,4);
+    fighter.setStartY(179);
+    Volley fire;
+    fighter.update(1,360,500,16,fire,true);
+    assert(fire.size()==5);
+    fighter.update(1,360,500,16,fire,true);
+    assert(fire.size()==5);
+    update(3000);kills=29;defeatEnemy(0);
+    assert(enemyCount==2 && boss->maximum()==320);
+    update(2000);updateGuards(800);updateGuards(950);updateGuards(950);
+    assert(enemyCount==4 && kills==30);
+    defeatEnemy(1);updateGuards(950);
+    assert(enemyCount==4 && guardKills==1 && kills==30);
     Progress broken;
     broken.load(path+L"\\bad");
     assert(broken.buy(1)==Purchase::LockedSave && broken.get().gold==200 && !broken.get().rank[1]);

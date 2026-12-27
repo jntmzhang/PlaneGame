@@ -11,7 +11,20 @@ bool noInput(int){return false;}
 #include <type_traits>
 int main(){
     static_assert(std::is_abstract_v<Aircraft>);
-    assert(enemyHealth(5)==1 && enemyHealth(6)==2 && enemyHealth(14)==3 && enemyHealth(300)==11);
+    assert(enemyHealth(5)==2 && enemyHealth(6)==3 && enemyHealth(18)==5 && enemyHealth(300)==15);
+    auto checkVolley=[](Kind kind,int hp,size_t expected){
+        auto e=makeEnemy(kind,3,hp);
+        e->setStartY(110);
+        Volley shots;
+        e->update(1,360,500,16,shots);
+        assert(shots.size()==expected);
+        e->update(1,360,500,16,shots);
+        assert(shots.size()==expected);
+    };
+    checkVolley(Kind::Fighter,4,2);
+    checkVolley(Kind::Fighter,5,3);
+    checkVolley(Kind::Elite,5,5);
+    checkVolley(Kind::Tracker,5,3);
     onKey(VK_RETURN); assert(scene==Scene::Hangar);
     onKey(VK_LEFT); assert(preview->model==Model::Aurora);
     onKey(VK_ESCAPE); assert(scene==Scene::Menu && !preview);
@@ -47,10 +60,14 @@ int main(){
         updateEnemy(0,16);
     }
     assert(escaped==3 && defense==3 && breaches==1 && player.lifeCount()==3 && kills==0);
-    kills=30;startBoss();update(2000);updateGuards(2999);assert(!enemyCount);
-    onKey('P');update(1000);assert(!enemyCount && guardMs==1);onKey('P');
-    updateGuards(1);assert(enemyCount==1);
-    updateGuards(2600);updateGuards(4000);assert(enemyCount==2);
+    kills=29;
+    newEnemy(1);++enemyCount;
+    int survivor=enemyId[1];
+    defeatEnemy(0);
+    assert(bossActive() && enemyCount==1 && enemyId[0]==survivor);
+    update(2000);updateGuards(1499);assert(enemyCount==1);
+    onKey('P');update(1000);assert(enemyCount==1 && guardMs==1);onKey('P');
+    updateGuards(1);assert(enemyCount==2);
     int id=enemyId[1];defeatEnemy(0);
     assert(guardKills==1 && enemyCount==1 && enemyId[0]==id && kills==30 && score>0);
     enemies[0]=makeEnemy(Kind::Fighter,4,1);

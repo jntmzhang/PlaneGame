@@ -164,7 +164,7 @@ public:
         return Purchase::Success;
     }
     bool choose(int model,int mode){
-        if(!data.rank.at(model) || mode<0 || mode>=4) return false;
+        if(!data.rank.at(model) || mode<0 || mode>=MODE_COUNT) return false;
         data.last=model; data.mode=mode;
         save();
         return true;

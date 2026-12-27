@@ -1,18 +1,26 @@
-# 飞机大战 · V3.4
+# 飞机大战 · V3.4 炼狱版
 
 一款用 C++17 和 Windows GDI 开发的单机纵向射击游戏。在八个关卡中挑战阶段 Boss，或在无尽模式里冲击最高分。六架战机、五种主武器和双无人机编队可以自由搭配。金币、科技和装备保存在本机，没有每日任务。
 
-**[下载 Windows 版](https://github.com/jntmzhang/PlaneGame/releases/download/v3.4/PlaneGame-V3.4.zip)** · [发布说明与校验值](https://github.com/jntmzhang/PlaneGame/releases/tag/v3.4) · [历代版本说明](HISTORY.md) · [C++ 教程](#c-学习路线)
+**[下载 Windows 版](https://github.com/jntmzhang/PlaneGame/releases/download/v3.4-inferno/PlaneGame-V3.4-Inferno.zip)** · [发布说明与校验值](https://github.com/jntmzhang/PlaneGame/releases/tag/v3.4-inferno) · [历代版本说明](HISTORY.md) · [C++ 教程](#c-学习路线)
 
 ![战斗中的弹幕和伤害数字](V3.3-战斗.png)
 
 ## 开始游戏
 
-1. 下载并完整解压 `PlaneGame-V3.4.zip`，将 `assets` 文件夹和 `PlaneGame.exe` 放在同一目录。
+1. 下载并完整解压 `PlaneGame-V3.4-Inferno.zip`，将 `assets` 文件夹和 `PlaneGame.exe` 放在同一目录。
 2. 双击 `PlaneGame.exe`。第一次玩建议选择「剧情闯关」，按方向键选择，Enter 确认。
 3. 倒计时结束后战机会自动开火。击败 Boss 后可以选择本局强化，还有 70% 的概率获得一件永久装备。
 
 **从旧版升级**　关掉游戏，先备份程序目录中的 `progress.txt`。在新解压的目录中放入旧存档再启动。若要保留最高分、排行榜和设置，也可以复制 `highscore.txt`、`ranking.txt`、`volume.txt` 和 `visuals.txt`。V3.4 首次保存会升级存档格式。游戏保留长期进度，退出后不会恢复战斗现场。
+
+## 炼狱挑战
+
+在机库按 ↑ ↓ 选到「炼狱」，按 Enter 出击。以普通难度为基准，炼狱的敌机移速为 150%，敌方血量为 200%，金币收益为 250%。无尽模式三机开场，普通机、追踪机和精英机会追加一轮瞄准弹。看到第二轮开火后横移躲避。
+
+所有难度均提高敌方血量和弹量。Boss 登场时保留存活的敌机，战斗中持续补充护卫。炼狱模式开战 0.8 秒后开始补充，之后每 0.95 秒尝试补一架，达到四架时暂停增援。护卫击杀计分并奖励金币，不推进下一只 Boss 的出现进度。
+
+[原版 V3.4](https://github.com/jntmzhang/PlaneGame/releases/tag/v3.4) 仍可下载。若要回到原版，请先在炼狱版选择原有四档之一出击并保存，或恢复升级前的存档。原版无法识别第五档难度。
 
 ## 常用操作
 

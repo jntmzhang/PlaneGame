@@ -12,11 +12,14 @@
 struct Difficulty {
     const wchar_t* name;
     int speed, hp, coins; // 百分比
+    bool inferno=false;
 };
 inline constexpr Difficulty modes[]={
     {L"简单",80,80,75},{L"普通",100,100,100},
-    {L"困难",115,125,150},{L"地狱",135,155,200}
+    {L"困难",115,125,150},{L"地狱",135,155,200},
+    {L"炼狱",150,200,250,true}
 };
+inline constexpr int MODE_COUNT=sizeof(modes)/sizeof(modes[0]);
 
 struct UpgradeSpec {
     const wchar_t* title;
@@ -78,7 +81,7 @@ struct ProfileData {
         return lv<upgradesForSale[i].maximum ? (lv+1)*upgradesForSale[i].price : 0;
     }
     bool valid() const {
-        if(!inventory.valid() || !book.valid() || !fleet.valid() || gold<0 || mode<0 || mode>=4 || last<0 || last>=MODEL_COUNT || !rank[0] || !rank[last]) return false;
+        if(!inventory.valid() || !book.valid() || !fleet.valid() || gold<0 || mode<0 || mode>=MODE_COUNT || last<0 || last>=MODEL_COUNT || !rank[0] || !rank[last]) return false;
         for(int i=0;i<STAGE_COUNT;i++) if(stars[i]<0 || stars[i]>3 || (i && stars[i] && !stars[i-1]))return false;
         for(int lv:research) if(lv<0 || lv>10) return false;
         for(int lv:rank) if(lv<0 || lv>MAX_RANK) return false;

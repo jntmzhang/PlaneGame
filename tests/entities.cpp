@@ -56,18 +56,18 @@ void testBullets() {
 void testBoss() {
     FlameBoss boss(1);
     Volley incoming;
-    assert(boss.active() && boss.health()==120);
+    assert(boss.active() && boss.health()==160);
     for (int i=0;i<70;i++) boss.update(16,100,500,incoming);
-    assert(incoming.size()==5 && boss.currentPhase()==Boss::Phase::Rest);
+    assert(incoming.size()==7 && boss.currentPhase()==Boss::Phase::Rest);
     for (int i=0;i<72;i++) boss.update(16,100,500,incoming);
     assert(boss.currentPhase()==Boss::Phase::Warning && !boss.threatens(100,500));
     for (int i=0;i<60;i++) boss.update(16,300,500,incoming);
     assert(boss.threatens(100,500) && !boss.threatens(300,500));
-    assert(!boss.takeDamage(119,true) && boss.health()==1);
+    assert(!boss.takeDamage(159,true) && boss.health()==1);
     assert(boss.takeDamage(4,true) && !boss.active() && boss.health()==0);
     assert(!boss.takeDamage(4,true));
     ThunderBoss second(2);
-    assert(second.health()==200 && second.points()==2000);
+    assert(second.health()==270 && second.points()==2000);
 }
 
 int main() {

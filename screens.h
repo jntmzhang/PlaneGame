@@ -343,6 +343,7 @@ void drawHangar(HDC dc){
     }
     auto& d=modes[difficulty];
     centerText(dc,207,17,amber,L"↑ ↓  "+std::wstring(d.name)+L"      敌速 "+std::to_wstring(d.speed)+L"%      敌血 "+std::to_wstring(d.hp)+L"%      金币 "+std::to_wstring(d.coins)+L"%");
+    if(d.inferno) centerText(dc,231,15,amber,L"三机开场   ·   追加瞄准弹   ·   首领持续增援");
     centerText(dc,256,17,white,L"← → 或 1 – 6 选机     ↑ ↓ 难度     Enter 出击或解锁     Esc 返回");
 }
 

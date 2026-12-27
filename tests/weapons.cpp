@@ -54,9 +54,9 @@ int main() {
     assert(player.skillBar()[3]->active());
     bestScore=999999;
     update(16);
-    assert(kills==1 && player.weapons().selected()==3);
+    assert(kills==0 && enemies[0]->health()==1 && player.weapons().selected()==3);
     update(84); // 空格技能累计到 100 ms 才造成第一段伤害
-    assert(player.beamDamage(360,180,10,10)==4);
+    assert(kills==1 && player.beamDamage(360,180,10,10)==4);
     onKey('P'); onKey('1'); update(16);
     assert(scene==Scene::Paused && player.weapons().selected()==3);
     onKey('P'); scene=Scene::Upgrade; offers=drawOffers(player.upgrades(),offerRng);

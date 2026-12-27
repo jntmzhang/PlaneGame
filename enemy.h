@@ -12,11 +12,11 @@ struct Profile {
     int unlock;
 };
 inline const Profile profiles[] = {
-    {L"普通机", L"直线下落，经过射击线时向下开一枪", 0},
+    {L"普通机", L"直线下落，经过射击线时双发射击，血量上限达到 5 时改为三向弹", 0},
     {L"侦察机", L"快速走 S 形，血量较低，不开火", 3},
     {L"运输机", L"斜向飞行，碰壁折返，击落必掉技能包", 5},
     {L"追踪机", L"向玩家横移，发射短时间修正方向的追踪弹", 8},
-    {L"精英机", L"重装直飞，三倍血量，发射三向弹", 10},
+    {L"精英机", L"重装直飞，三倍血量，发射五向弹", 10},
     {L"轰炸机", L"缓慢左右巡航，投下会在红圈内爆炸的炸弹", 14},
     {L"狙击机", L"悬停瞄准，沿预警线发射高速弹，随后撤离", 20}
 };
@@ -51,11 +51,14 @@ protected:
     double x, y;
     int age = 0;
     bool fired = false;
+    bool counterFired = false;
     virtual void move(double speed, int /*playerX*/) { y += speed; }
     virtual void attack(int, int, Volley& out) {
         if (!fired && y >= 90) {
             fired = true;
-            out.emplace_back(x, y + radius, 0);
+            for (int side : {-1, 1})
+                out.emplace_back(x + side*10, y + radius, side*0.8);
+            if (maxHp >= 5) out.emplace_back(x, y + radius, 0);
         }
     }
     virtual void paintWarning(HDC) const {}
@@ -79,12 +82,23 @@ public:
     int health() const { return hp; }
     void setStartY(int start) { y = start; }
     virtual void resize(double sx, double sy) { x *= sx; y *= sy; }
-    void update(double speed, int px, int py, int ms, Volley& out) {
+    void update(double speed, int px, int py, int ms, Volley& out, bool inferno=false) {
         flashMs = std::max(0, flashMs - ms);
         age++;
         move(speed, px);
         x = std::clamp(x, double(radius), double(WIDTH-radius));
         attack(px, py, out);
+        // 第二轮按当前位置瞄准，发射后不追踪。贴身时跳过，避免无预警命中。
+        if (inferno && !counterFired && y >= 180 &&
+            (kind==Kind::Fighter || kind==Kind::Tracker || kind==Kind::Elite)) {
+            counterFired=true;
+            double dx=px-x, dy=py-y-radius, distance=std::hypot(dx,dy);
+            if (distance<140 || dy<=0) return;
+            for (double angle : {-0.22,0.0,0.22}) {
+                double c=std::cos(angle), s=std::sin(angle);
+                out.emplace_back(x,y+radius,7*(dx*c-dy*s)/distance,7*(dx*s+dy*c)/distance);
+            }
+        }
     }
     bool takeDamage(int damage, bool effects) {
         hp = std::max(0, hp - damage);
@@ -161,6 +175,8 @@ protected:
             fired = true;
             out.emplace_back(x,y+20,0,5);
             out.back().trackFor(46);
+            for (int side : {-1, 1})
+                out.emplace_back(x + side*12, y + 16, side*1.5, 5);
         }
     }
     void paint(HDC dc, bool flash) const override {
@@ -180,8 +196,8 @@ protected:
     void attack(int, int, Volley& out) override {
         if (!fired && y >= 90) {
             fired = true;
-            for (int i=-1; i<=1; i++)
-                out.emplace_back(x+i*22, y+(i==0 ? 32 : 12), i*2);
+            for (int i=-2; i<=2; i++)
+                out.emplace_back(x+i*12, y+(i==0 ? 32 : 12), i*1.5);
         }
     }
     void paint(HDC dc, bool flash) const override { drawElite(dc,posX(),posY(),flash); }

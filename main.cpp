@@ -25,10 +25,10 @@ const int COUNTDOWN_SECONDS = 3;  // 开局准备时间
 const int KILLS_PER_ENEMY = 4;    // 每击落几架增加一架
 const int MAX_ENEMIES = 6;        // 最多同时出现几架（最多可设为 7）
 
-const int KILLS_PER_HP = 8;
-const int MAX_HP = 11;
-// 第 6 次击落后提前增加一点，之后每 8 架成长，保留各机型的血量倍率。
-int enemyHealth(int count){ return std::max(1,(std::min(MAX_HP,1+(count+2)/KILLS_PER_HP)*mode().hp+50)/100); }
+const int KILLS_PER_HP = 6;
+const int MAX_HP = 15;
+// 基础血量从 2 开始，每击落 6 架成长一点，保留各机型的血量倍率。
+int enemyHealth(int count){ return std::max(1,(std::min(MAX_HP,2+count/KILLS_PER_HP)*mode().hp+50)/100); }
 
 Player player;
 Offers offers{};
@@ -428,10 +428,12 @@ void restart(bool carry=false) {
     enemyCount = 1;
     for (auto& e : enemies) e.reset();
     enemyId[0] = nextEnemyId = 1;
-    enemies[0] = makeEnemy(Kind::Fighter, 3, 1);
+    enemies[0] = makeEnemy(Kind::Fighter, 3, enemyHealth(0));
     enemies[0]->setStartY(60);
-    if(stages.active()){
-        while(enemyCount<stages.current().formation){
+    int formation=stages.active()?stages.current().formation:1;
+    if(mode().inferno) formation=std::max(3,formation);
+    if(formation>1){
+        while(enemyCount<formation){
             newEnemy(enemyCount);
             enemies[enemyCount]->setStartY(-35-48*enemyCount);
             ++enemyCount;
@@ -500,7 +502,7 @@ void onKey(int keyCode) {
         if(keyCode==VK_ESCAPE){ scene=stages.active()?Scene::Map:Scene::Menu; preview.reset(); return; }
         if(keyCode=='T' || (keyCode==VK_RETURN && !career.get().rank[i])){shop(i);return;}
         if(keyCode==VK_UP || keyCode=='W' || keyCode==VK_DOWN || keyCode=='S'){
-            difficulty=(difficulty+((keyCode==VK_UP || keyCode=='W') ? 3 : 1))%4;
+            difficulty=(difficulty+((keyCode==VK_UP || keyCode=='W') ? MODE_COUNT-1 : 1))%MODE_COUNT;
             audio.play(Sound::Click);return;
         }
         if(keyCode==VK_RETURN){ if(career.choose(i,difficulty)) restart(); return; }
@@ -666,12 +668,11 @@ void updateEnemyBullets(bool practice = false) {
 // 每次跨过 30 架的门槛时，只在击杀发生的那一帧调用。
 void startBoss() {
     audio.play(Sound::Warning);
-    guardMs=3000;
+    guardMs=mode().inferno?800:1500;
     scene = Scene::Warning;
     remainingMs = 2000;
     boss = makeBoss(stages.active()?stages.current().rank:kills/BOSS_INTERVAL);
     boss->scaleHealth(mode().hp);
-    enemyCount = 0;
     enemyBullets.clear();
     bullets.clear();
     player.prepareBoss();
@@ -773,13 +774,14 @@ void defeatEnemy(int index) {
     rewards.push_back({x, std::max(80,y), points, 40});
     Item::drop(items,x,y,player,e.kind == Kind::Transport);
     if (!guard && (stages.active() ? kills>=stages.current().goal : kills % BOSS_INTERVAL == 0)) startBoss();
-    else removeEnemy(index);
+    // 触发首领时只移除被击落的那架，存活敌机继续作为护卫。
+    removeEnemy(index);
 }
 
 void updateEnemy(int index, int ms) {
     Enemy& e = *enemies[index];
     size_t incoming=enemyBullets.size();
-    e.update(enemySpeed(), player.posX(), player.posY(), ms, enemyBullets);
+    e.update(enemySpeed(), player.posX(), player.posY(), ms, enemyBullets, mode().inferno);
     if(enemyBullets.size()>incoming) audio.play(Sound::Enemy);
     int x = e.posX(), y = e.posY();
     int beam = player.beamDamage(x, y, e.radius, e.radius);
@@ -806,10 +808,10 @@ void updateEnemy(int index, int ms) {
 
 void updateGuards(int ms){
     guardMs=std::max(0,guardMs-ms);
-    if(!guardMs && enemyCount<2){
+    if(!guardMs && enemyCount<(mode().inferno?4:3)){
         newEnemy(enemyCount,true);
         ++enemyCount;
-        guardMs=std::max(1800,2600-100*(boss->rank()-1));
+        guardMs=mode().inferno ? 950 : std::max(1200,1800-100*(boss->rank()-1));
     }
     for(int i=enemyCount-1;i>=0 && scene==Scene::Playing;--i) updateEnemy(i,ms);
 }
@@ -911,7 +913,7 @@ void update(DWORD elapsed) {
 
     updateEnemyBullets();
     // 4. 按击落数增加难度，速杀得分不会导致难度跳级。
-    int target = 1 + kills / KILLS_PER_ENEMY;
+    int target = mode().inferno ? 3 + kills / 2 : 1 + kills / KILLS_PER_ENEMY;
     if (enemyCount < target && enemyCount < MAX_ENEMIES) {
         newEnemy(enemyCount);
         enemyCount++;

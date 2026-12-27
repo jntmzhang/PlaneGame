@@ -51,7 +51,7 @@ protected:
     std::vector<int> targets;
     int targetY = 0;
     int tier() const { return static_cast<int>(stage); }
-    explicit Boss(int rank) : hp(120+(rank-1)*80), maxHp(hp),
+    explicit Boss(int rank) : hp(160+(rank-1)*110), maxHp(hp),
         dx(std::min(5,2+rank/2)), level(rank) {}
 
     virtual void volley(Volley& out) = 0;
@@ -178,8 +178,8 @@ public:
     const wchar_t* attackName() const override { return L"激光"; }
 private:
     void volley(Volley& out) override {
-        int spread = std::min(5,2+(level-1)/2+tier()-1);
-        for (int i=-spread;i<=spread;i++) out.emplace_back(x+i*12,y+32,i*2);
+        int spread = std::min(6,3+(level-1)/2+tier()-1);
+        for (int i=-spread;i<=spread;i++) out.emplace_back(x+i*10,y+32,i*1.5);
     }
     void strike(Volley& out) override {
         // 狂暴时，激光启动的同时两翼各发射一颗向内交叉的子弹。
@@ -219,8 +219,8 @@ public:
 private:
     static constexpr int RADIUS = 68;
     void volley(Volley& out) override {
-        for (int i=0;i<=tier();i++) {
-            int offset = (2*i-tier())*20;
+        for (int i=0;i<=tier()+1;i++) {
+            int offset = (2*i-tier()-1)*16;
             out.emplace_back(x+offset,y+26,offset/32.0,4.5);
             out.back().trackFor(28+8*tier());
         }
@@ -325,7 +325,9 @@ private:
             if (d.x<14 || d.x>WIDTH-14) d.dx=-d.dx;
             if (d.y<225 && d.y+3>=225) {
                 out.emplace_back(d.x,d.y+12,0);
-                if (tier()>=2) out.emplace_back(d.x,d.y+12,d.x<WIDTH/2 ? 2 : -2);
+                int inward = d.x<WIDTH/2 ? 2 : -2;
+                out.emplace_back(d.x,d.y+12,inward);
+                if (tier()>=2) out.emplace_back(d.x,d.y+12,-inward);
             }
             if (tier()==3 && d.y<340 && d.y+3>=340)
                 out.emplace_back(d.x,d.y+12,0,7);
